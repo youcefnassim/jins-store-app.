@@ -109,8 +109,8 @@ html {
   max-width: 100vw;
 }
 
-/* Performance optimizations: GPU acceleration & content-visibility */
-img, video {
+/* Performance optimizations: GPU acceleration & content-visibility (keep video unrestricted for fixed backdrop) */
+img {
   content-visibility: auto;
 }
 

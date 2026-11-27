@@ -1,4 +1,5 @@
 import { HeroCarousel } from "@/components/home/HeroCarousel";
+import { HomeBackgroundVideo } from "@/components/home/HomeBackgroundVideo";
 import { GamesShowcase } from "@/components/home/GamesShowcase";
 import { PaymentMethods } from "@/components/home/PaymentMethods";
 import { PopularPackages } from "@/components/home/PopularPackages";
@@ -14,20 +15,7 @@ import { ScrollReveal } from "@/components/ui/ScrollReveal";
 export default function Home() {
   return (
     <div className="flex flex-col relative">
-      {/* Video Background — Desktop only, hardware-accelerated */}
-      <div className="fixed inset-0 -z-20 w-full h-full overflow-hidden pointer-events-none">
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="none"
-          className="hidden md:block absolute inset-0 w-full h-full object-cover opacity-20 dark:opacity-40"
-        >
-          <source src="/mlb.mp4" type="video/mp4" />
-        </video>
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-100/50 dark:from-indigo-900/30 via-background/80 to-background/95" />
-      </div>
+      <HomeBackgroundVideo />
 
       <HeroCarousel />
       <ScrollReveal delay={0.1}><GamesShowcase /></ScrollReveal>
