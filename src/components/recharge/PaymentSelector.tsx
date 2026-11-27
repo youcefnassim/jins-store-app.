@@ -439,20 +439,23 @@ export function PaymentSelector({
                       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950/80 via-slate-900/90 to-blue-900/40 border-2 border-blue-500/50 p-4 sm:p-5 shadow-xl shadow-blue-950/60">
                         {/* Header: Mobilis Flexy Number */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-blue-500/25">
-                          <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-2xl bg-blue-500/20 text-blue-400 border border-blue-400/30 flex items-center justify-center shrink-0 shadow-inner">
-                              <Smartphone className="w-6 h-6 text-blue-300" />
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-blue-500/20 text-blue-400 border border-blue-400/30 flex items-center justify-center shrink-0 shadow-inner">
+                              <Smartphone className="w-5 h-5 sm:w-6 sm:h-6 text-blue-300" />
                             </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-extrabold uppercase tracking-widest text-blue-300">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-300">
                                   {t("flexy_number_title")}
                                 </span>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
                                   Mobilis 06
                                 </span>
                               </div>
-                              <div className="text-2xl sm:text-3xl font-black font-mono tracking-widest text-white select-all mt-0.5">
+                              <div
+                                dir="ltr"
+                                className="text-lg sm:text-3xl font-black font-mono tracking-normal sm:tracking-wider text-white select-all mt-1 whitespace-nowrap"
+                              >
                                 {paySettings.flexy.phone}
                               </div>
                             </div>
