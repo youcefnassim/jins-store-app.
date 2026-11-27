@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { 
   ArrowLeft, ArrowRight, Loader2, Wallet, Landmark, CreditCard, Info, 
   Copy, Check, Smartphone, UploadCloud, X, Image as ImageIcon,
-  AlertTriangle, Clock, Phone, Ban, CheckCircle2
+  Clock, Phone, Ban, CheckCircle2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { siteConfig } from "@/config/site";
@@ -59,7 +59,6 @@ export function PaymentSelector({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [transactionRef, setTransactionRef] = useState("");
   const [flexyTime, setFlexyTime] = useState("");
-  const [flexySenderPhone, setFlexySenderPhone] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -116,7 +115,7 @@ export function PaymentSelector({
       }
 
       const finalTransactionRef = selectedPayment.id === "flexy"
-        ? `[Heure Flexy: ${flexyTime.trim()}]${flexySenderPhone.trim() ? ` [Émetteur: ${flexySenderPhone.trim()}]` : ""}${transactionRef.trim() ? ` [Note: ${transactionRef.trim()}]` : ""}`
+        ? `[Heure Flexy: ${flexyTime.trim()}]${transactionRef.trim() ? ` [Note: ${transactionRef.trim()}]` : ""}`
         : transactionRef.trim();
 
       onSubmit(proofFile, finalTransactionRef);
@@ -494,36 +493,13 @@ export function PaymentSelector({
                           </div>
                         </div>
 
-                        {/* 3 Conditions on Accepted Credit Types */}
+                        {/* Condition on Maktivi */}
                         <div className="pt-3.5 space-y-2">
                           <div className="grid grid-cols-1 gap-2 text-xs font-semibold">
                             <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200">
                               <span className="w-5 h-5 rounded-full bg-red-500/30 flex items-center justify-center text-red-300 shrink-0 font-black text-xs">✕</span>
                               <span className="font-bold">{t("flexy_rule_no_maktivi")}</span>
                             </div>
-                            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200">
-                              <span className="w-5 h-5 rounded-full bg-red-500/30 flex items-center justify-center text-red-300 shrink-0 font-black text-xs">✕</span>
-                              <span className="font-bold">{t("flexy_rule_no_intl")}</span>
-                            </div>
-                            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 shadow-sm">
-                              <span className="w-5 h-5 rounded-full bg-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 font-black text-xs">✓</span>
-                              <span className="font-extrabold text-sm">{t("flexy_rule_credit_only")}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Warning on Timing & Responsibility (Red/Amber Box) */}
-                        <div className="mt-3.5 p-3 sm:p-3.5 rounded-xl bg-gradient-to-r from-red-500/20 via-amber-500/15 to-transparent border-2 border-amber-500/40 text-amber-100 space-y-1.5 shadow-md">
-                          <div className="flex items-start gap-2.5">
-                            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5 animate-pulse" />
-                            <div className="text-xs leading-relaxed space-y-0.5">
-                              <p className="font-bold text-amber-300">{t("flexy_warn_time_title")}</p>
-                              <p className="font-extrabold text-white text-xs sm:text-sm">{t("flexy_warn_time_desc")}</p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-[11px] text-amber-200/90 pt-1.5 border-t border-amber-500/20">
-                            <span className="text-amber-400">📌</span>
-                            <span className="font-medium italic">{t("flexy_warn_responsibility")}</span>
                           </div>
                         </div>
 
@@ -744,20 +720,6 @@ export function PaymentSelector({
                               : "Strictement obligatoire : mentionnez l'heure exacte du transfert pour valider votre commande."}
                           </span>
                         </p>
-
-                        <div className="space-y-1.5 pt-2 border-t border-amber-300 dark:border-amber-500/20">
-                          <label className="text-[11px] font-semibold text-slate-800 dark:text-white/80 flex items-center gap-1.5">
-                            <Smartphone className="w-3.5 h-3.5 text-slate-600 dark:text-white/60" />
-                            <span>{t("flexy_sender_label")}</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={flexySenderPhone}
-                            onChange={(e) => setFlexySenderPhone(e.target.value)}
-                            placeholder={t("flexy_sender_placeholder")}
-                            className="w-full h-9 bg-white dark:bg-black/60 border border-slate-300 dark:border-white/15 rounded-lg px-3 text-xs text-slate-950 dark:text-white placeholder:text-slate-500 dark:placeholder:text-white/30 focus:outline-none focus:border-primary font-mono"
-                          />
-                        </div>
                       </div>
                     )}
 
