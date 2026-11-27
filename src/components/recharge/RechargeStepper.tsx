@@ -59,16 +59,6 @@ export function RechargeStepper() {
   const [packagesUnlocked, setPackagesUnlocked] = useState(() =>
     Boolean(searchParams.get("package") || searchParams.get("playerId"))
   );
-  const [chargilyMode, setChargilyMode] = useState<'test' | 'live'>('test');
-
-  useEffect(() => {
-    fetch('/api/settings/payments')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.chargilyMode === 'live') setChargilyMode('live');
-      })
-      .catch(() => {});
-  }, []);
   
   const [orderData, setOrderData] = useState<OrderData>(() => ({
     playerId: searchParams.get("playerId") || "",
@@ -403,11 +393,6 @@ export function RechargeStepper() {
                     <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
                       Automatique
                     </span>
-                    {chargilyMode !== 'live' && (
-                      <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-800 dark:text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full">
-                        Mode Test
-                      </span>
-                    )}
                   </div>
                   <p className="text-xs sm:text-sm text-slate-700 dark:text-white/70 mb-3 sm:mb-4 leading-relaxed break-words">
                     Paiement sécurisé par carte <strong className="text-slate-950 dark:text-white">CIB</strong> ou <strong className="text-slate-950 dark:text-white">EDAHABIA</strong>. Confirmation instantanée — aucun reçu requis.
