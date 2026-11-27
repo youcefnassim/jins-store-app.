@@ -231,7 +231,9 @@ export function PackageSelector({
                       <img 
                         src={getDiamondTierImage(pkg.amount, packages.indexOf(pkg))}
                         alt={String(pkg.amount)}
-                        className="max-h-12 sm:max-h-14 max-w-[85px] object-contain drop-shadow-[0_4px_16px_rgba(59,130,246,0.55)] group-hover:scale-110 group-hover:drop-shadow-[0_6px_22px_rgba(59,130,246,0.85)] transition-all duration-300"
+                        width={85}
+                        height={56}
+                        className="w-auto h-auto max-h-12 sm:max-h-14 max-w-[85px] object-contain drop-shadow-[0_4px_16px_rgba(59,130,246,0.55)] group-hover:scale-110 group-hover:drop-shadow-[0_6px_22px_rgba(59,130,246,0.85)] transition-all duration-300"
                         loading="lazy"
                       />
                     </div>

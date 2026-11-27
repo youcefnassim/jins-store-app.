@@ -130,10 +130,10 @@ export function QuickPreferencesHub() {
           >
             {/* Language Selector */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <p className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Globe className="w-3.5 h-3.5 text-primary" />
                 <span>{t("language")}</span>
-              </label>
+              </p>
               <div className="grid grid-cols-3 gap-1.5">
                 {languages.map((lang) => {
                   const isSelected = locale === lang.code;
@@ -157,10 +157,10 @@ export function QuickPreferencesHub() {
 
             {/* Currency Selector */}
             <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-white/10">
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <p className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Coins className="w-3.5 h-3.5 text-primary" />
                 <span>{t("currency")}</span>
-              </label>
+              </p>
               <div className="grid grid-cols-3 gap-1.5">
                 {currencies.map((curr) => {
                   const isSelected = currentCurrency === curr.code;
@@ -184,10 +184,10 @@ export function QuickPreferencesHub() {
 
             {/* Theme Selector */}
             <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-white/10">
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <p className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Sun className="w-3.5 h-3.5 text-amber-500" />
                 <span>{t("theme")}</span>
-              </label>
+              </p>
               <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-white/5 rounded-xl border border-slate-200 dark:border-white/10">
                 <button
                   onClick={() => setTheme("light")}

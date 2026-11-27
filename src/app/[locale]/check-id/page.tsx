@@ -144,10 +144,11 @@ export default function CheckIdPage() {
           <form onSubmit={handleCheck} className="space-y-5">
             <div className={`grid gap-4 ${selectedGame === "mobile-legends" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1"}`}>
               <div className={selectedGame === "mobile-legends" ? "sm:col-span-2" : ""}>
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2 block">
+                <label htmlFor="check-id-player" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2 block">
                   {selectedGame === "mobile-legends" ? t("user_id") : t("player_id_uid")}
                 </label>
                 <Input
+                  id="check-id-player"
                   required
                   value={playerId}
                   onChange={(e) => setPlayerId(e.target.value)}
@@ -158,10 +159,11 @@ export default function CheckIdPage() {
 
               {selectedGame === "mobile-legends" && (
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2 block">
+                  <label htmlFor="check-id-zone" className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2 block">
                     {t("zone_server")}
                   </label>
                   <Input
+                    id="check-id-zone"
                     required
                     value={zoneId}
                     onChange={(e) => setZoneId(e.target.value)}

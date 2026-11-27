@@ -71,8 +71,10 @@ export function GlobalSearch() {
               <div className="flex items-center p-4 border-b border-slate-100 dark:border-white/10">
                 <Search className="w-6 h-6 text-muted-foreground mr-3" />
                 <input
+                  id="global-search-input"
                   ref={inputRef}
                   type="text"
+                  aria-label="Rechercher un jeu"
                   placeholder="Rechercher un jeu... (ex: PUBG, Free Fire)"
                   className="flex-1 bg-transparent border-none outline-none text-lg text-slate-900 dark:text-white placeholder:text-muted-foreground"
                   value={query}

@@ -575,12 +575,13 @@ export function PaymentSelector({
                   
                   {/* Promo Code Input */}
                   <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/30 p-3.5 sm:p-4 space-y-2.5">
-                    <label className="text-[11px] font-bold text-slate-800 dark:text-white/80 uppercase tracking-wider flex items-center gap-1.5">
+                    <label htmlFor="promo-code-input" className="text-[11px] font-bold text-slate-800 dark:text-white/80 uppercase tracking-wider flex items-center gap-1.5">
                       <span className="text-primary font-black">%</span>
                       {t("promo_title")}
                     </label>
                     <div className="flex items-center gap-2.5">
                       <input 
+                        id="promo-code-input"
                         type="text" 
                         placeholder={t("promo_placeholder")}
                         value={promoInput}
@@ -689,7 +690,7 @@ export function PaymentSelector({
                     {isFlexy && (
                       <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-b from-amber-50 via-amber-50/70 to-white dark:from-amber-500/15 dark:via-amber-500/10 dark:to-amber-500/5 border-2 border-amber-400 dark:border-amber-500/40 space-y-3 shadow-md">
                         <div className="flex items-center justify-between gap-2">
-                          <label className="text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                          <label htmlFor="flexy-time-input" className="text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
                             <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                             <span>{t("flexy_time_label")}</span>
                           </label>
@@ -747,6 +748,8 @@ export function PaymentSelector({
                       onClick={() => !previewUrl && fileInputRef.current?.click()}
                     >
                       <input
+                        id="payment-proof-file-input"
+                        aria-label={tProof("title")}
                         type="file"
                         ref={fileInputRef}
                         onChange={(e) => processFile(e.target.files?.[0])}
@@ -794,10 +797,11 @@ export function PaymentSelector({
 
                     {/* Transaction Reference (Optional) */}
                     <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-800 dark:text-white/70">
+                      <label htmlFor="payment-tx-ref-input" className="text-[11px] font-semibold text-slate-800 dark:text-white/70">
                         {isFlexy ? (isAr ? "ملاحظة إضافية (اختياري)" : "Note additionnelle (optionnel)") : tProof("tx_ref")}
                       </label>
                       <input
+                        id="payment-tx-ref-input"
                         type="text"
                         value={transactionRef}
                         onChange={(e) => setTransactionRef(e.target.value)}

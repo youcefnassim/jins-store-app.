@@ -99,7 +99,9 @@ export default function GamesPage() {
             <Search className="h-5 w-5 text-muted-foreground" />
           </div>
           <Input
+            id="games-search-input"
             type="text"
+            aria-label={t("search")}
             placeholder={t("search")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

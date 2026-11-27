@@ -298,20 +298,20 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
                     <FormLabel className="text-xs font-semibold text-slate-900 dark:text-white/80">
                       {isMlbb ? t("player_id") : t("player_id_uid")}
                     </FormLabel>
-                    <FormControl>
-                      <div className="relative">
+                    <div className="relative">
+                      <FormControl>
                         <Input 
                           placeholder={isMlbb ? "123456789" : gameSlug?.includes('valorant') ? "PlayerName#TAG" : "ex: 123456789 (UID)"} 
                           className="bg-slate-50 dark:bg-black/40 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white placeholder:text-slate-500 h-10 font-mono text-sm" 
                           {...field} 
                         />
-                        {isVerifying && (
-                          <div className="absolute right-3 top-2.5 rtl:right-auto rtl:left-3">
-                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                          </div>
-                        )}
-                      </div>
-                    </FormControl>
+                      </FormControl>
+                      {isVerifying && (
+                        <div className="absolute right-3 top-2.5 rtl:right-auto rtl:left-3">
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        </div>
+                      )}
+                    </div>
                     <FormMessage className="text-destructive text-xs" />
                   </FormItem>
                 )}
@@ -323,16 +323,16 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel className="text-xs font-semibold text-slate-900 dark:text-white/80">{t("zone_id")}</FormLabel>
-                      <FormControl>
-                        <div className="relative">
+                      <div className="relative">
+                        <FormControl>
                           <Input placeholder="1234" className="bg-slate-50 dark:bg-black/40 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white placeholder:text-slate-500 h-10 font-mono text-sm" {...field} />
-                          {isVerifying && (
-                            <div className="absolute right-3 top-2.5 rtl:right-auto rtl:left-3">
-                              <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                            </div>
-                          )}
-                        </div>
-                      </FormControl>
+                        </FormControl>
+                        {isVerifying && (
+                          <div className="absolute right-3 top-2.5 rtl:right-auto rtl:left-3">
+                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                          </div>
+                        )}
+                      </div>
                       <FormMessage className="text-destructive text-xs" />
                     </FormItem>
                   )}

@@ -179,8 +179,10 @@ export function NavbarSearch() {
             <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30 transition-all">
               <Search className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
               <input
+                id="navbar-search-input"
                 ref={inputRef}
                 type="text"
+                aria-label={t("placeholder")}
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);

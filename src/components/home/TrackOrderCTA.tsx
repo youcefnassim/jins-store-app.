@@ -43,6 +43,8 @@ export function TrackOrderCTA() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input 
+                  id="home-track-order-input"
+                  aria-label={t("placeholder")}
                   value={orderNumber}
                   onChange={(e) => setOrderNumber(e.target.value)}
                   placeholder={t("placeholder")}

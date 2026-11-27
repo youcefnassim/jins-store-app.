@@ -44,6 +44,24 @@ export type DbOrder = {
 // Games
 // ──────────────────────────────────────────────
 
+const LOCAL_GAME_IMAGE_FALLBACKS: Record<string, string> = {
+  'mobile-legends': '/images/games/mobile-legends.png',
+  'free-fire': '/images/games/free-fire.png',
+  'pubg-mobile': '/images/games/pubg-mobile.png',
+  'valorant': '/images/games/valorant.png',
+};
+
+/**
+ * Replaces missing or indirect webpage links (such as Pinterest pin.it URLs)
+ * with local game assets so <img> requests never receive HTML blocked by CORB.
+ */
+export function resolveGameImageUrl(imageUrl: string | null | undefined, slug: string): string {
+  if (!imageUrl || imageUrl.includes('pin.it') || imageUrl.includes('pinterest.com/pin/')) {
+    return LOCAL_GAME_IMAGE_FALLBACKS[slug] || imageUrl || '/images/games/mobile-legends.png';
+  }
+  return imageUrl;
+}
+
 export async function getGames(): Promise<DbGame[]> {
   const { data, error } = await supabase
     .from('games')
@@ -54,7 +72,10 @@ export async function getGames(): Promise<DbGame[]> {
     console.error('getGames error:', error.message);
     return [];
   }
-  return data ?? [];
+  return (data ?? []).map((game) => ({
+    ...game,
+    image_url: resolveGameImageUrl(game.image_url, game.slug),
+  }));
 }
 
 export async function getGameBySlug(slug: string): Promise<DbGame | null> {
@@ -64,8 +85,11 @@ export async function getGameBySlug(slug: string): Promise<DbGame | null> {
     .eq('slug', slug)
     .single();
 
-  if (error) return null;
-  return data;
+  if (error || !data) return null;
+  return {
+    ...data,
+    image_url: resolveGameImageUrl(data.image_url, data.slug),
+  };
 }
 
 // ──────────────────────────────────────────────
