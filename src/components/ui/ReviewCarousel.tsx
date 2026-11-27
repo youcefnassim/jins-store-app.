@@ -53,13 +53,13 @@ export function ReviewCarousel() {
   return (
     <div className="relative w-full max-w-5xl mx-auto px-4 py-12 overflow-hidden">
       <div className="text-center mb-12">
-        <h2 className="text-3xl font-bold text-white mb-4">What Our Gamers Say</h2>
-        <div className="flex justify-center gap-1 text-amber-400 mb-2">
+        <h2 className="text-3xl font-bold text-slate-950 dark:text-white mb-4">What Our Gamers Say</h2>
+        <div className="flex justify-center gap-1 text-amber-500 dark:text-amber-400 mb-2">
           {[1, 2, 3, 4, 5].map((star) => (
-            <Star key={star} className="w-5 h-5 fill-amber-400" />
+            <Star key={star} className="w-5 h-5 fill-amber-500 dark:fill-amber-400" />
           ))}
         </div>
-        <p className="text-muted-foreground">Trusted by thousands of players across Algeria</p>
+        <p className="text-slate-700 dark:text-muted-foreground">Trusted by thousands of players across Algeria</p>
       </div>
 
       <div className="relative h-[250px] md:h-[200px]">
@@ -103,26 +103,26 @@ export function ReviewCarousel() {
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
               className="absolute top-0 left-0 right-0 mx-auto w-full max-w-lg origin-center"
             >
-              <Card className="glass-card border-white/10 bg-black/40 backdrop-blur-xl">
+              <Card className="glass-card border-slate-200 dark:border-white/10 bg-white/95 dark:bg-black/40 backdrop-blur-xl">
                 <CardContent className="p-8">
                   <Quote className="w-10 h-10 text-primary/20 absolute top-4 right-4" />
                   
                   <div className="flex items-center gap-1 mb-4">
                     {[...Array(review.rating)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                      <Star key={i} className="w-4 h-4 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400" />
                     ))}
                   </div>
                   
-                  <p className="text-white/90 text-lg mb-6 line-clamp-3 relative z-10">
+                  <p className="text-slate-800 dark:text-white/90 text-lg mb-6 line-clamp-3 relative z-10">
                     &quot;{review.comment}&quot;
                   </p>
                   
-                  <div className="flex items-center gap-4 border-t border-white/5 pt-4">
+                  <div className="flex items-center gap-4 border-t border-slate-200 dark:border-white/5 pt-4">
                     <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-pink-500 flex items-center justify-center text-white font-bold text-sm">
                       {review.name.charAt(0)}
                     </div>
                     <div>
-                      <h4 className="text-white font-bold text-sm">{review.name}</h4>
+                      <h4 className="text-slate-950 dark:text-white font-bold text-sm">{review.name}</h4>
                       <p className="text-xs text-primary">{review.game}</p>
                     </div>
                   </div>
@@ -139,7 +139,7 @@ export function ReviewCarousel() {
             key={index}
             onClick={() => setCurrentIndex(index)}
             className={`h-2 rounded-full transition-all duration-300 ${
-              index === currentIndex ? "w-8 bg-primary" : "w-2 bg-white/20 hover:bg-white/40"
+              index === currentIndex ? "w-8 bg-primary" : "w-2 bg-slate-300 hover:bg-slate-400 dark:bg-white/20 dark:hover:bg-white/40"
             }`}
             aria-label={`Go to slide ${index + 1}`}
           />

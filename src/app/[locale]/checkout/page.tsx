@@ -162,13 +162,13 @@ export default function CheckoutPage() {
                   {items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex justify-between items-start text-sm border-b border-white/5 pb-2"
+                      className="flex justify-between items-start text-sm border-b border-slate-200 dark:border-white/5 pb-2"
                     >
                       <div>
-                        <p className="font-semibold">
+                        <p className="font-semibold text-slate-950 dark:text-white">
                           {item.quantity}x {item.name}
                         </p>
-                        <p className="text-xs text-muted-foreground">{item.gameName}</p>
+                        <p className="text-xs text-slate-700 dark:text-muted-foreground">{item.gameName}</p>
                         {item.playerId && (
                           <p className="text-xs font-mono text-primary">
                             ID: {item.playerId}
@@ -176,27 +176,27 @@ export default function CheckoutPage() {
                           </p>
                         )}
                       </div>
-                      <span className="font-medium whitespace-nowrap ml-2 rtl:ml-0 rtl:mr-2 font-mono">
+                      <span className="font-medium text-slate-950 dark:text-white whitespace-nowrap ml-2 rtl:ml-0 rtl:mr-2 font-mono">
                         {formatPrice(item.price * item.quantity)}
                       </span>
                     </div>
                   ))}
                 </div>
 
-                <div className="mt-4 pt-4 border-t border-white/10 space-y-1.5">
+                <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 space-y-1.5">
                   {promoDiscount > 0 && (
-                    <div className="flex justify-between items-center text-xs text-emerald-400">
+                    <div className="flex justify-between items-center text-xs text-emerald-700 dark:text-emerald-400">
                       <span>Code Promo ({promoCode})</span>
                       <span className="font-mono">-{promoDiscount}%</span>
                     </div>
                   )}
                   {isFlexy && (
-                    <div className="flex justify-between items-center text-xs text-amber-400">
+                    <div className="flex justify-between items-center text-xs text-amber-800 dark:text-amber-400">
                       <span>{t("flexy_fee", { fee: flexyFeePercent })}</span>
                       <span className="font-mono">+{flexyFee.toLocaleString()} DZD</span>
                     </div>
                   )}
-                  <div className="flex justify-between items-center text-lg font-bold">
+                  <div className="flex justify-between items-center text-lg font-bold text-slate-950 dark:text-white">
                     <span>{isFlexy ? t("total_flexy") : t("total")}</span>
                     <span className="text-primary font-mono">
                       {isFlexy ? `${finalPayPrice.toLocaleString()} DZD` : formatPrice(finalPayPrice)}

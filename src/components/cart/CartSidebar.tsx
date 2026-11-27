@@ -152,8 +152,8 @@ export function CartSidebar({ children }: { children?: React.ReactNode }) {
         {items.length > 0 && (
           <div className="p-6 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 backdrop-blur-xl">
             <div className="flex items-center justify-between mb-4">
-              <span className="text-slate-600 dark:text-slate-400">{t("total")} ({totalItems} {t("items")})</span>
-              <span className="text-xl font-bold text-slate-900 dark:text-white font-mono">
+              <span className="text-slate-800 dark:text-slate-400">{t("total")} ({totalItems} {t("items")})</span>
+              <span className="text-xl font-bold text-slate-950 dark:text-white font-mono">
                 {formatPrice(getTotalPrice())}
               </span>
             </div>

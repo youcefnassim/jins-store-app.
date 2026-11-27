@@ -130,7 +130,7 @@ export function QuickPreferencesHub() {
           >
             {/* Language Selector */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Globe className="w-3.5 h-3.5 text-primary" />
                 <span>{t("language")}</span>
               </label>
@@ -157,7 +157,7 @@ export function QuickPreferencesHub() {
 
             {/* Currency Selector */}
             <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-white/10">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Coins className="w-3.5 h-3.5 text-primary" />
                 <span>{t("currency")}</span>
               </label>
@@ -184,7 +184,7 @@ export function QuickPreferencesHub() {
 
             {/* Theme Selector */}
             <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-white/10">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Sun className="w-3.5 h-3.5 text-amber-500" />
                 <span>{t("theme")}</span>
               </label>

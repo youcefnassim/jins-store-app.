@@ -254,8 +254,8 @@ export function RechargeStepper() {
                   currentStep === step.id 
                     ? "bg-primary/10 border-primary text-primary font-bold shadow-sm"
                     : currentStep > step.id
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                    : "bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/5 text-slate-400"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
+                    : "bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/5 text-slate-600 dark:text-slate-400"
                 )}
                 onClick={() => {
                   if (step.id === 1) setCurrentStep(1);
@@ -269,7 +269,7 @@ export function RechargeStepper() {
                       ? "bg-emerald-500 text-white"
                       : currentStep === step.id
                       ? "bg-primary text-white"
-                      : "bg-slate-200 dark:bg-white/10 text-slate-500"
+                      : "bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-400"
                   )}
                 >
                   {currentStep > step.id ? <Check className="w-3.5 h-3.5" /> : step.id}
@@ -347,15 +347,15 @@ export function RechargeStepper() {
                       document.getElementById("package-selector-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
                     }, 150);
                   }}
-                  className="p-3.5 sm:p-4 rounded-xl border border-white/10 bg-slate-900/60 hover:bg-slate-900/90 hover:border-primary/40 transition-all cursor-pointer flex items-center justify-between group shadow-sm select-none"
+                  className="p-3.5 sm:p-4 rounded-xl border border-slate-200 bg-slate-100/90 hover:bg-slate-200/80 dark:border-white/10 dark:bg-slate-900/60 dark:hover:bg-slate-900/90 hover:border-primary/40 transition-all cursor-pointer flex items-center justify-between group shadow-sm select-none"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="w-6 h-6 rounded-full bg-white/10 group-hover:bg-primary/20 text-white/60 group-hover:text-primary flex items-center justify-center text-xs font-bold shrink-0 transition-colors">
+                    <span className="w-6 h-6 rounded-full bg-slate-200 dark:bg-white/10 group-hover:bg-primary/20 text-slate-700 dark:text-white/60 group-hover:text-primary flex items-center justify-center text-xs font-bold shrink-0 transition-colors">
                       2
                     </span>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-white/90 group-hover:text-white">
+                        <span className="text-sm font-semibold text-slate-900 group-hover:text-slate-950 dark:text-white/90 dark:group-hover:text-white">
                           {tPkg("select_package")}
                         </span>
                         {orderData.package && (
@@ -399,18 +399,18 @@ export function RechargeStepper() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 sm:gap-2 mb-1 flex-wrap">
-                    <h3 className="font-bold text-white text-sm sm:text-lg">Chargily Pay</h3>
-                    <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                    <h3 className="font-bold text-slate-950 dark:text-white text-sm sm:text-lg">Chargily Pay</h3>
+                    <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
                       Automatique
                     </span>
                     {chargilyMode !== 'live' && (
-                      <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                      <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-800 dark:text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full">
                         Mode Test
                       </span>
                     )}
                   </div>
-                  <p className="text-xs sm:text-sm text-white/70 mb-3 sm:mb-4 leading-relaxed break-words">
-                    Paiement sécurisé par carte <strong className="text-white">CIB</strong> ou <strong className="text-white">EDAHABIA</strong>. Confirmation instantanée — aucun reçu requis.
+                  <p className="text-xs sm:text-sm text-slate-700 dark:text-white/70 mb-3 sm:mb-4 leading-relaxed break-words">
+                    Paiement sécurisé par carte <strong className="text-slate-950 dark:text-white">CIB</strong> ou <strong className="text-slate-950 dark:text-white">EDAHABIA</strong>. Confirmation instantanée — aucun reçu requis.
                   </p>
                   
                   <Button
@@ -430,9 +430,9 @@ export function RechargeStepper() {
 
             {/* Divider */}
             <div className="flex items-center gap-3">
-              <div className="flex-1 h-px bg-white/10" />
-              <span className="text-[11px] text-white/40 uppercase tracking-widest font-semibold">ou paiement manuel</span>
-              <div className="flex-1 h-px bg-white/10" />
+              <div className="flex-1 h-px bg-slate-200 dark:bg-white/10" />
+              <span className="text-[11px] text-slate-600 dark:text-white/40 uppercase tracking-widest font-semibold">ou paiement manuel</span>
+              <div className="flex-1 h-px bg-slate-200 dark:bg-white/10" />
             </div>
 
             <PaymentSelector 

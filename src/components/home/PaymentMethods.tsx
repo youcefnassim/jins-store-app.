@@ -74,13 +74,13 @@ export function PaymentMethods() {
   };
 
   return (
-    <section className="py-12 bg-black/20 border-y border-white/5">
+    <section className="py-12 bg-slate-100/80 dark:bg-black/20 border-y border-slate-200 dark:border-white/5">
       <div className="container mx-auto px-4 md:px-6">
         <div className="text-center max-w-2xl mx-auto mb-8">
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4 text-slate-900 dark:text-white">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4 text-slate-950 dark:text-white">
             {t("title")}
           </h2>
-          <p className="text-muted-foreground text-lg">
+          <p className="text-slate-700 dark:text-muted-foreground text-lg">
             {t("description")}
           </p>
         </div>
@@ -89,12 +89,12 @@ export function PaymentMethods() {
           {paymentMethods.map((method) => (
             <Card key={method.id} className="glass-card hover:-translate-y-1 transition-transform duration-300">
               <CardContent className="p-4 sm:p-6 flex flex-col items-center text-center gap-2 sm:gap-4">
-                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-black/5 dark:bg-white/5 flex items-center justify-center p-2 border border-white/10 shadow-inner">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-slate-100 dark:bg-white/5 flex items-center justify-center p-2 border border-slate-200 dark:border-white/10 shadow-inner">
                   {getIcon(method.id)}
                 </div>
                 <div className="w-full">
-                  <h3 className="font-semibold text-sm sm:text-lg text-slate-900 dark:text-white leading-tight mb-1">{t(`methods.${method.id}.name`) || method.name}</h3>
-                  <p className="text-[11px] sm:text-sm text-slate-600 dark:text-muted-foreground line-clamp-2 leading-tight">
+                  <h3 className="font-semibold text-sm sm:text-lg text-slate-950 dark:text-white leading-tight mb-1">{t(`methods.${method.id}.name`) || method.name}</h3>
+                  <p className="text-[11px] sm:text-sm text-slate-700 dark:text-muted-foreground line-clamp-2 leading-tight">
                     {t(`methods.${method.id}.description`) || method.description}
                   </p>
                 </div>

@@ -258,8 +258,8 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
         <div className="flex items-center gap-2.5">
           <span className="w-6 h-6 rounded-full bg-primary/20 text-primary border border-primary/30 flex items-center justify-center text-xs font-bold shrink-0">1</span>
           <div>
-            <CardTitle className="text-lg sm:text-xl text-slate-900 dark:text-white leading-tight">{t("player_info_title")}</CardTitle>
-            <CardDescription className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5">
+            <CardTitle className="text-lg sm:text-xl text-slate-950 dark:text-white leading-tight">{t("player_info_title")}</CardTitle>
+            <CardDescription className="text-xs text-slate-700 dark:text-muted-foreground mt-0.5">
               {t("player_info_desc")}
             </CardDescription>
           </div>
@@ -268,7 +268,7 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
       <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
         {user && savedAccounts.length > 0 && (
           <div className="mb-4">
-            <p className="text-xs font-medium text-slate-700 dark:text-white/80 mb-2">{t("saved_accounts")}</p>
+            <p className="text-xs font-medium text-slate-800 dark:text-white/80 mb-2">{t("saved_accounts")}</p>
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-white/10">
               {savedAccounts.map((acc) => (
                 <button
@@ -278,8 +278,8 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
                   className="flex flex-col items-start bg-black/5 dark:bg-black/20 hover:bg-primary/20 border border-slate-200 dark:border-white/5 hover:border-primary/50 px-3 py-2 rounded-xl transition-all min-w-[130px] text-left shrink-0 group"
                 >
                   <span className="text-[10px] text-primary font-bold">{acc.game}</span>
-                  <span className="text-xs font-mono text-slate-900 dark:text-white group-hover:text-primary-foreground">{acc.player_id}</span>
-                  {acc.player_name && <span className="text-[10px] text-muted-foreground truncate max-w-[110px]">{acc.player_name}</span>}
+                  <span className="text-xs font-mono text-slate-950 dark:text-white group-hover:text-primary">{acc.player_id}</span>
+                  {acc.player_name && <span className="text-[10px] text-slate-700 dark:text-muted-foreground truncate max-w-[110px]">{acc.player_name}</span>}
                 </button>
               ))}
             </div>
@@ -295,14 +295,14 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
                 name="playerId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs font-semibold text-slate-700 dark:text-white/80">
+                    <FormLabel className="text-xs font-semibold text-slate-900 dark:text-white/80">
                       {isMlbb ? t("player_id") : t("player_id_uid")}
                     </FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Input 
                           placeholder={isMlbb ? "123456789" : gameSlug?.includes('valorant') ? "PlayerName#TAG" : "ex: 123456789 (UID)"} 
-                          className="bg-slate-50 dark:bg-black/40 border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 h-10 font-mono text-sm" 
+                          className="bg-slate-50 dark:bg-black/40 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white placeholder:text-slate-500 h-10 font-mono text-sm" 
                           {...field} 
                         />
                         {isVerifying && (
@@ -322,10 +322,10 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
                   name="zoneId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs font-semibold text-slate-700 dark:text-white/80">{t("zone_id")}</FormLabel>
+                      <FormLabel className="text-xs font-semibold text-slate-900 dark:text-white/80">{t("zone_id")}</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Input placeholder="1234" className="bg-slate-50 dark:bg-black/40 border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 h-10 font-mono text-sm" {...field} />
+                          <Input placeholder="1234" className="bg-slate-50 dark:bg-black/40 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white placeholder:text-slate-500 h-10 font-mono text-sm" {...field} />
                           {isVerifying && (
                             <div className="absolute right-3 top-2.5 rtl:right-auto rtl:left-3">
                               <Loader2 className="w-4 h-4 animate-spin text-primary" />
@@ -379,13 +379,13 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
               name="phone"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-semibold text-slate-700 dark:text-white/80">
+                  <FormLabel className="text-xs font-semibold text-slate-900 dark:text-white/80">
                     {t("phone")}
                   </FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. 0550000000" className="bg-slate-50 dark:bg-black/40 border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 h-10 text-sm" {...field} />
+                    <Input placeholder="e.g. 0550000000" className="bg-slate-50 dark:bg-black/40 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white placeholder:text-slate-500 h-10 text-sm" {...field} />
                   </FormControl>
-                  <p className="text-[11px] text-slate-500 dark:text-muted-foreground">{t("phone_desc")}</p>
+                  <p className="text-[11px] text-slate-700 dark:text-muted-foreground">{t("phone_desc")}</p>
                   <FormMessage className="text-destructive text-xs" />
                 </FormItem>
               )}

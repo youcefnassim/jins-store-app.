@@ -54,22 +54,22 @@ export function SocialProofPopup() {
           transition={{ type: "spring", stiffness: 400, damping: 25 }}
           className="fixed bottom-24 left-4 z-50 md:bottom-8 md:left-8 max-w-sm"
         >
-          <div className="bg-black/80 backdrop-blur-md border border-white/10 rounded-xl p-4 shadow-2xl flex items-start gap-4">
+          <div className="bg-white/95 dark:bg-black/80 backdrop-blur-md border border-slate-200 dark:border-white/10 rounded-xl p-4 shadow-2xl flex items-start gap-4">
             <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-purple-600 flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-5 h-5 text-white" />
             </div>
             <div className="flex-1 pr-6">
-              <p className="text-sm text-white font-medium leading-tight mb-1">
+              <p className="text-sm text-slate-950 dark:text-white font-medium leading-tight mb-1">
                 <span className="font-bold text-primary">{currentPurchase.name}</span> de {currentPurchase.city}
               </p>
-              <p className="text-xs text-muted-foreground">
-                vient d&apos;acheter <span className="text-white font-bold">{currentPurchase.item}</span>
+              <p className="text-xs text-slate-700 dark:text-muted-foreground">
+                vient d&apos;acheter <span className="text-slate-950 dark:text-white font-bold">{currentPurchase.item}</span>
               </p>
-              <p className="text-[10px] text-muted-foreground/70 mt-1">{currentPurchase.time}</p>
+              <p className="text-[10px] text-slate-600 dark:text-muted-foreground/70 mt-1">{currentPurchase.time}</p>
             </div>
             <button 
               onClick={() => setIsVisible(false)}
-              className="absolute top-2 right-2 p-1 text-muted-foreground hover:text-white transition-colors"
+              className="absolute top-2 right-2 p-1 text-slate-600 hover:text-slate-950 dark:text-muted-foreground dark:hover:text-white transition-colors"
             >
               <X className="w-3 h-3" />
             </button>

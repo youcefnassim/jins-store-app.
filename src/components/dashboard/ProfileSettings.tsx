@@ -55,11 +55,11 @@ export function ProfileSettings() {
         <CardContent>
           <form onSubmit={handleUpdateProfile} className="space-y-4 max-w-lg">
             <div>
-              <label className="text-xs font-semibold text-slate-500 mb-1.5 block">Adresse E-mail (Identifiant)</label>
-              <Input value={user?.email || ""} disabled className="opacity-60 bg-slate-100 dark:bg-black/30 cursor-not-allowed" />
+              <label className="text-xs font-semibold text-slate-800 dark:text-slate-400 mb-1.5 block">Adresse E-mail (Identifiant)</label>
+              <Input value={user?.email || ""} disabled className="opacity-70 bg-slate-100 dark:bg-black/30 cursor-not-allowed text-slate-900 dark:text-white" />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 block">Nom complet / Pseudo</label>
+              <label className="text-xs font-semibold text-slate-900 dark:text-slate-300 mb-1.5 block">Nom complet / Pseudo</label>
               <Input 
                 value={name} 
                 onChange={(e) => setName(e.target.value)} 

@@ -166,7 +166,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
   return (
     <div className="min-h-screen pb-20">
       {/* Hero Section */}
-      <section className="relative pt-10 md:pt-16 pb-16 md:pb-24 overflow-hidden border-b border-white/10 bg-gradient-to-b from-black/60 via-slate-950/80 to-background">
+      <section className="relative pt-10 md:pt-16 pb-16 md:pb-24 overflow-hidden border-b border-slate-200 dark:border-white/10 bg-gradient-to-b from-slate-100 via-slate-50 to-background dark:from-black/60 dark:via-slate-950/80 dark:to-background">
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
         
         {/* Glow backdrop */}
@@ -174,7 +174,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
 
         <div className="container mx-auto px-4 md:px-6 relative z-10">
           <div className="mb-6">
-            <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:text-white">
+            <Button asChild variant="ghost" size="sm" className="text-slate-700 hover:text-slate-950 dark:text-muted-foreground dark:hover:text-white">
               <Link href="/games" className="flex items-center gap-2">
                 <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
                 {t("back_to_games")}
@@ -334,7 +334,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
             {packages.length === 0 ? (
               <Card className="glass-card p-12 text-center">
                 <Gamepad2 className="w-12 h-12 text-muted-foreground mx-auto mb-3 opacity-40" />
-                <h3 className="text-lg font-bold text-white mb-1">{t("out_of_stock_title")}</h3>
+                <h3 className="text-lg font-bold text-slate-950 dark:text-white mb-1">{t("out_of_stock_title")}</h3>
                 <p className="text-sm text-muted-foreground mb-4">
                   {t("out_of_stock_desc")}
                 </p>
@@ -389,7 +389,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
             {/* Direct Banner CTA */}
             <div className="mt-8 p-6 rounded-2xl bg-gradient-to-r from-primary/15 via-purple-600/10 to-transparent border border-primary/25 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
-                <h4 className="text-base font-bold text-white mb-1">
+                <h4 className="text-base font-bold text-slate-950 dark:text-white mb-1">
                   {t("direct_order_title")}
                 </h4>
                 <p className="text-xs text-muted-foreground">

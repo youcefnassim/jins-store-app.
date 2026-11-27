@@ -109,7 +109,7 @@ export function Navbar() {
                   onMouseEnter={() => setHoveredLink(link.href)}
                   className={cn(
                     "relative px-2.5 lg:px-3.5 py-1.5 text-xs lg:text-sm font-medium transition-colors z-10 whitespace-nowrap",
-                    isActive || isHovered ? "text-slate-900 dark:text-white" : "text-slate-500 dark:text-muted-foreground"
+                    isActive || isHovered ? "text-slate-950 dark:text-white" : "text-slate-800 dark:text-muted-foreground"
                   )}
                 >
                   {link.name}

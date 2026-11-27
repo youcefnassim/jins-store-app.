@@ -41,32 +41,32 @@
 :root {
   /* Light Theme */
   --background: #f8fafc; /* Slate-50 */
-  --foreground: #0f172a; /* Slate-900 */
+  --foreground: #020617; /* Slate-950 */
   
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #020617;
   
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
+  --popover-foreground: #020617;
   
-  --primary: #8b5cf6; /* Violet */
+  --primary: #7c3aed; /* Richer Violet for light-mode contrast */
   --primary-foreground: #ffffff;
   
   --secondary: #f1f5f9;
-  --secondary-foreground: #0f172a;
+  --secondary-foreground: #020617;
   
   --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  --muted-foreground: #334155; /* Slate-700: clearly dark & readable on light surfaces */
   
   --accent: #f1f5f9;
-  --accent-foreground: #0f172a;
+  --accent-foreground: #020617;
   
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
   
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #8b5cf6;
+  --border: #cbd5e1;
+  --input: #cbd5e1;
+  --ring: #7c3aed;
   
   --radius: 0.75rem;
 }
@@ -144,12 +144,12 @@ header, nav {
 /* Custom utility for glassmorphism */
 @layer utilities {
   .glass {
-    @apply bg-white/60 dark:bg-black/40 backdrop-blur-md border border-slate-200/50 dark:border-white/10;
+    @apply bg-white/85 dark:bg-black/40 backdrop-blur-md border border-slate-300/70 dark:border-white/10 text-slate-950 dark:text-white;
   }
   .glass-card {
-    @apply bg-white/70 dark:bg-black/40 backdrop-blur-2xl border border-slate-200/60 dark:border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.05)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.4)] hover:border-primary/50 dark:hover:border-primary/50 hover:shadow-[0_0_30px_rgba(139,92,246,0.15)] dark:hover:shadow-[0_0_30px_rgba(139,92,246,0.3)] hover:bg-white/90 dark:hover:bg-black/60 transition-all duration-500;
+    @apply bg-white/90 dark:bg-black/40 backdrop-blur-2xl border border-slate-200/90 dark:border-white/10 text-slate-950 dark:text-white shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.4)] hover:border-primary/50 dark:hover:border-primary/50 hover:shadow-[0_0_30px_rgba(139,92,246,0.15)] dark:hover:shadow-[0_0_30px_rgba(139,92,246,0.3)] hover:bg-white dark:hover:bg-black/60 transition-all duration-500;
   }
   .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-pink-600;
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-purple-700 to-pink-600 dark:from-purple-400 dark:to-pink-600;
   }
 }

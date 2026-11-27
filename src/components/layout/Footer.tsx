@@ -15,21 +15,21 @@ export function Footer() {
   };
 
   return (
-    <footer className="border-t border-white/10 bg-background/50 py-8 sm:py-10 mt-6 sm:mt-10 pb-28 md:pb-10">
+    <footer className="border-t border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-background/50 py-8 sm:py-10 mt-6 sm:mt-10 pb-28 md:pb-10">
       <div className="container mx-auto px-4 md:px-6">
         {/* ─── MOBILE VIEW (< md) : Accordéon compact pour minimiser l'espace ─── */}
         <div className="md:hidden space-y-4">
           {/* Logo & Description */}
           <div className="pb-2">
             <Link href="/" className="inline-flex items-center gap-2.5 mb-2">
-              <div className="relative w-8 h-8 flex items-center justify-center overflow-hidden rounded-lg border border-white/10 shadow-sm">
+              <div className="relative w-8 h-8 flex items-center justify-center overflow-hidden rounded-lg border border-slate-200 dark:border-white/10 shadow-sm">
                 <img src="/logo.jpg" alt="Jin's Store Logo" className="w-full h-full object-cover" />
               </div>
-              <span className="font-bold text-lg tracking-tight text-foreground">
+              <span className="font-bold text-lg tracking-tight text-slate-950 dark:text-foreground">
                 {siteConfig.name}
               </span>
             </Link>
-            <p className="text-muted-foreground text-xs leading-relaxed max-w-sm">
+            <p className="text-slate-700 dark:text-muted-foreground text-xs leading-relaxed max-w-sm">
               {siteConfig.description}
             </p>
           </div>
@@ -37,11 +37,11 @@ export function Footer() {
           {/* Accordion List */}
           <div className="space-y-2">
             {/* 1. Services */}
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] overflow-hidden transition-all duration-200">
+            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden transition-all duration-200">
               <button
                 type="button"
                 onClick={() => toggleSection("services")}
-                className="w-full flex items-center justify-between p-3.5 text-left text-sm font-semibold text-foreground hover:bg-white/[0.04] transition-colors"
+                className="w-full flex items-center justify-between p-3.5 text-left text-sm font-semibold text-slate-950 dark:text-foreground hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors"
                 aria-expanded={openSection === "services"}
               >
                 <div className="flex items-center gap-2.5">
@@ -51,9 +51,9 @@ export function Footer() {
                   <span>{t("services")}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-muted-foreground/60 font-mono">4</span>
+                  <span className="text-[11px] text-slate-600 dark:text-muted-foreground/60 font-mono">4</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-muted-foreground transition-transform duration-300 ${
+                    className={`w-4 h-4 text-slate-700 dark:text-muted-foreground transition-transform duration-300 ${
                       openSection === "services" ? "rotate-180 text-primary" : ""
                     }`}
                   />
@@ -67,7 +67,7 @@ export function Footer() {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <ul className="px-4 pb-3.5 pt-1 space-y-2.5 text-sm border-t border-white/5 bg-black/20">
+                  <ul className="px-4 pb-3.5 pt-1 space-y-2.5 text-sm border-t border-slate-200 dark:border-white/5 bg-slate-50 dark:bg-black/20">
                     <li>
                       <Link
                         href="/games"
@@ -109,24 +109,24 @@ export function Footer() {
             </div>
 
             {/* 2. Support */}
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] overflow-hidden transition-all duration-200">
+            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden transition-all duration-200">
               <button
                 type="button"
                 onClick={() => toggleSection("support")}
-                className="w-full flex items-center justify-between p-3.5 text-left text-sm font-semibold text-foreground hover:bg-white/[0.04] transition-colors"
+                className="w-full flex items-center justify-between p-3.5 text-left text-sm font-semibold text-slate-950 dark:text-foreground hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors"
                 aria-expanded={openSection === "support"}
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                     <Headphones className="w-4 h-4" />
                   </div>
                   <span>{t("support")}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-muted-foreground/60 font-mono">3</span>
+                  <span className="text-[11px] text-slate-600 dark:text-muted-foreground/60 font-mono">3</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-muted-foreground transition-transform duration-300 ${
-                      openSection === "support" ? "rotate-180 text-emerald-400" : ""
+                    className={`w-4 h-4 text-slate-700 dark:text-muted-foreground transition-transform duration-300 ${
+                      openSection === "support" ? "rotate-180 text-emerald-600 dark:text-emerald-400" : ""
                     }`}
                   />
                 </div>
@@ -139,7 +139,7 @@ export function Footer() {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <ul className="px-4 pb-3.5 pt-1 space-y-2.5 text-sm border-t border-white/5 bg-black/20">
+                  <ul className="px-4 pb-3.5 pt-1 space-y-2.5 text-sm border-t border-slate-200 dark:border-white/5 bg-slate-50 dark:bg-black/20">
                     <li>
                       <Link
                         href="/track"
@@ -173,24 +173,24 @@ export function Footer() {
             </div>
 
             {/* 3. Legal */}
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] overflow-hidden transition-all duration-200">
+            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] overflow-hidden transition-all duration-200">
               <button
                 type="button"
                 onClick={() => toggleSection("legal")}
-                className="w-full flex items-center justify-between p-3.5 text-left text-sm font-semibold text-foreground hover:bg-white/[0.04] transition-colors"
+                className="w-full flex items-center justify-between p-3.5 text-left text-sm font-semibold text-slate-950 dark:text-foreground hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors"
                 aria-expanded={openSection === "legal"}
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-purple-500/15 border border-purple-500/25 flex items-center justify-center text-purple-400">
+                  <div className="w-7 h-7 rounded-lg bg-purple-500/15 border border-purple-500/25 flex items-center justify-center text-purple-600 dark:text-purple-400">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <span>{t("legal")}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-muted-foreground/60 font-mono">2</span>
+                  <span className="text-[11px] text-slate-600 dark:text-muted-foreground/60 font-mono">2</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-muted-foreground transition-transform duration-300 ${
-                      openSection === "legal" ? "rotate-180 text-purple-400" : ""
+                    className={`w-4 h-4 text-slate-700 dark:text-muted-foreground transition-transform duration-300 ${
+                      openSection === "legal" ? "rotate-180 text-purple-600 dark:text-purple-400" : ""
                     }`}
                   />
                 </div>
@@ -203,7 +203,7 @@ export function Footer() {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <ul className="px-4 pb-3.5 pt-1 space-y-2.5 text-sm border-t border-white/5 bg-black/20">
+                  <ul className="px-4 pb-3.5 pt-1 space-y-2.5 text-sm border-t border-slate-200 dark:border-white/5 bg-slate-50 dark:bg-black/20">
                     <li>
                       <Link
                         href="/terms"
@@ -319,10 +319,10 @@ export function Footer() {
         </div>
 
         {/* ─── COPYRIGHT & BASEMENT ─── */}
-        <div className="border-t border-white/10 mt-8 md:mt-12 pt-6 md:pt-8 flex flex-col md:flex-row items-center justify-between text-xs md:text-sm text-muted-foreground">
+        <div className="border-t border-slate-200 dark:border-white/10 mt-8 md:mt-12 pt-6 md:pt-8 flex flex-col md:flex-row items-center justify-between text-xs md:text-sm text-slate-700 dark:text-muted-foreground">
           <p>© {new Date().getFullYear()} {siteConfig.name}. {t("rights")}</p>
           <div className="flex space-x-4 mt-3 md:mt-0 text-xs">
-            <span className="text-muted-foreground/60">Fast, Simple & Secure</span>
+            <span className="text-slate-600 dark:text-muted-foreground/60">Fast, Simple & Secure</span>
           </div>
         </div>
       </div>

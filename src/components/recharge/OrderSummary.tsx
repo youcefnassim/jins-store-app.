@@ -55,22 +55,22 @@ export function OrderSummary({ data, gameName }: OrderSummaryProps) {
   const finalTotal = isFlexy ? flexyCalc.finalTotal : discountedTotal;
 
   return (
-    <Card className="glass-card border-white/10 shadow-xl overflow-hidden">
+    <Card className="glass-card border-slate-200 dark:border-white/10 shadow-xl overflow-hidden">
       <div className="h-1.5 bg-gradient-to-r from-primary to-pink-500 w-full" />
-      <CardHeader className="bg-black/20 py-3.5 px-5">
-        <CardTitle className="text-base sm:text-lg text-white font-bold">{t("title")}</CardTitle>
+      <CardHeader className="bg-slate-100/80 dark:bg-black/20 py-3.5 px-5">
+        <CardTitle className="text-base sm:text-lg text-slate-950 dark:text-white font-bold">{t("title")}</CardTitle>
       </CardHeader>
       
       <CardContent className="p-0">
         <div className="p-4 sm:p-5 space-y-3">
           <div className="flex justify-between items-center text-xs sm:text-sm">
             <span className="text-muted-foreground">{t("game")}</span>
-            <span className="font-medium text-white">{gameName || 'Mobile Legends'}</span>
+            <span className="font-medium text-slate-950 dark:text-white">{gameName || 'Mobile Legends'}</span>
           </div>
           
           <div className="flex justify-between items-center text-xs sm:text-sm">
             <span className="text-muted-foreground">{t("player")}</span>
-            <span className={data.playerId ? "font-mono text-white text-xs" : "text-muted-foreground text-xs"}>
+            <span className={data.playerId ? "font-mono text-slate-950 dark:text-white text-xs" : "text-muted-foreground text-xs"}>
               {data.playerId ? `${data.playerId} (${data.zoneId || "-"})` : "—"}
             </span>
           </div>
@@ -86,11 +86,11 @@ export function OrderSummary({ data, gameName }: OrderSummaryProps) {
             <div className="flex justify-between items-center text-xs sm:text-sm">
               <span className="text-muted-foreground">{t("payment_method")}</span>
               <div className="flex items-center gap-1.5">
-                <span className="font-medium text-white">
+                <span className="font-medium text-slate-950 dark:text-white">
                   {data.paymentMethod.name}
                 </span>
                 {isFlexy && (
-                  <span className="text-[10px] font-bold text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.2 rounded">
+                  <span className="text-[10px] font-bold text-amber-800 dark:text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.2 rounded">
                     +{flexyFeePercent}%
                   </span>
                 )}
@@ -101,37 +101,37 @@ export function OrderSummary({ data, gameName }: OrderSummaryProps) {
 
         {data.package && (
           <>
-            <Separator className="bg-white/10" />
-            <div className="p-4 sm:p-5 bg-black/40 flex flex-col gap-2">
+            <Separator className="bg-slate-200 dark:bg-white/10" />
+            <div className="p-4 sm:p-5 bg-slate-100/90 dark:bg-black/40 flex flex-col gap-2">
               
               {data.promoDiscount ? (
-                <div className="flex justify-between items-center text-emerald-400 text-xs sm:text-sm">
+                <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm">
                   <span>Code Promo ({data.promoCode})</span>
                   <span>-{data.promoDiscount}%</span>
                 </div>
               ) : null}
 
               {isFlexy && (
-                <div className="flex justify-between items-center text-amber-400 text-xs sm:text-sm font-medium">
+                <div className="flex justify-between items-center text-amber-800 dark:text-amber-400 text-xs sm:text-sm font-medium">
                   <span>{isAr ? `رسوم فليكسي (+${flexyFeePercent}%)` : `Frais Flexy (+${flexyFeePercent}%)`}</span>
                   <span>+{flexyFee.toLocaleString()} DZD</span>
                 </div>
               )}
 
               <div className="flex justify-between items-end mt-1">
-                <span className="text-white/80 font-medium text-xs sm:text-sm">
+                <span className="text-slate-800 dark:text-white/80 font-medium text-xs sm:text-sm">
                   {isFlexy ? (isAr ? "المجموع (فليكسي)" : "Total à payer (Flexy)") : t("total_amount")}
                 </span>
                 <div className="text-right">
                   <div className="flex flex-col items-end">
                     {(data.promoDiscount || isFlexy) && (
-                      <span className="text-xs text-slate-400 line-through mb-0.5">
+                      <span className="text-xs text-slate-600 dark:text-slate-400 line-through mb-0.5">
                         {isFlexy || currentCurrency === "DZD"
                           ? `${baseTotal.toLocaleString()} DZD`
                           : formatPrice(baseTotal)}
                       </span>
                     )}
-                    <span className="text-xl sm:text-2xl font-bold text-white block leading-none mb-1 font-mono">
+                    <span className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white block leading-none mb-1 font-mono">
                       {isFlexy
                         ? finalTotal.toLocaleString()
                         : currentCurrency === "DZD"

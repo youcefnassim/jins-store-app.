@@ -75,13 +75,13 @@ export function ProofUpload({ onBack, onSubmit, isSubmitting }: ProofUploadProps
   };
 
   return (
-    <Card className="glass-card border-white/10 relative overflow-hidden">
+    <Card className="glass-card border-slate-200 dark:border-white/10 relative overflow-hidden">
       {/* Decorative gradient */}
       <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl -z-10 translate-x-1/2 -translate-y-1/2" />
       
       <CardHeader>
-        <CardTitle className="text-2xl text-white">{t("title")}</CardTitle>
-        <CardDescription className="text-muted-foreground">
+        <CardTitle className="text-2xl text-slate-950 dark:text-white">{t("title")}</CardTitle>
+        <CardDescription className="text-slate-700 dark:text-muted-foreground">
           {t("description")}
         </CardDescription>
       </CardHeader>
@@ -92,10 +92,10 @@ export function ProofUpload({ onBack, onSubmit, isSubmitting }: ProofUploadProps
             className={cn(
               "border-2 border-dashed rounded-xl transition-all duration-300 relative overflow-hidden group",
               preview 
-                ? "border-primary/50 bg-black/40" 
+                ? "border-primary/50 bg-slate-100 dark:bg-black/40" 
                 : isDragging
                   ? "border-primary bg-primary/10 scale-[1.02]"
-                  : "border-white/20 bg-white/5 hover:bg-white/10 hover:border-white/40 cursor-pointer"
+                  : "border-slate-300 bg-white/80 hover:bg-white hover:border-primary/50 dark:border-white/20 dark:bg-white/5 dark:hover:bg-white/10 dark:hover:border-white/40 cursor-pointer"
             )}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
@@ -144,14 +144,14 @@ export function ProofUpload({ onBack, onSubmit, isSubmitting }: ProofUploadProps
                 >
                   <div className={cn(
                     "w-16 h-16 rounded-full flex items-center justify-center mb-4 transition-colors",
-                    isDragging ? "bg-primary/20 text-primary" : "bg-white/5 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"
+                    isDragging ? "bg-primary/20 text-primary" : "bg-slate-200/70 dark:bg-white/5 text-slate-700 dark:text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"
                   )}>
                     <UploadCloud className="w-8 h-8" />
                   </div>
-                  <p className="text-lg font-medium text-white mb-1">
+                  <p className="text-lg font-medium text-slate-950 dark:text-white mb-1">
                     {isDragging ? t("drop_here") : t("click_or_drag")}
                   </p>
-                  <p className="text-sm text-muted-foreground">{t("format_info")}</p>
+                  <p className="text-sm text-slate-700 dark:text-muted-foreground">{t("format_info")}</p>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -165,18 +165,18 @@ export function ProofUpload({ onBack, onSubmit, isSubmitting }: ProofUploadProps
           </div>
 
           <div className="space-y-3">
-            <Label htmlFor="ref" className="text-white/80">{t("tx_ref")}</Label>
+            <Label htmlFor="ref" className="text-slate-900 dark:text-white/80">{t("tx_ref")}</Label>
             <Input 
               id="ref"
               value={transactionRef}
               onChange={(e) => setTransactionRef(e.target.value)}
               placeholder={t("tx_ref_placeholder")}
-              className="bg-black/40 border-white/10 text-white placeholder:text-muted-foreground/50 h-12 focus-visible:ring-emerald-500"
+              className="bg-white dark:bg-black/40 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white placeholder:text-slate-500 dark:placeholder:text-muted-foreground/50 h-12 focus-visible:ring-emerald-500"
             />
           </div>
 
-          <div className="flex items-center justify-between pt-4 border-t border-white/5">
-            <Button type="button" variant="ghost" onClick={onBack} disabled={isSubmitting} className="text-white/70 hover:text-white hover:bg-white/5">
+          <div className="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-white/5">
+            <Button type="button" variant="ghost" onClick={onBack} disabled={isSubmitting} className="text-slate-700 hover:text-slate-950 hover:bg-slate-100 dark:text-white/70 dark:hover:text-white dark:hover:bg-white/5">
               <ArrowLeft className="mr-2 w-4 h-4 rtl:rotate-180 rtl:ml-2 rtl:mr-0" />
               {tPkg("back")}
             </Button>

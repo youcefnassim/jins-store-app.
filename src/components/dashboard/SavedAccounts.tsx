@@ -140,17 +140,17 @@ export function SavedAccounts({ userId }: { userId: string }) {
         
         {/* Form to Add Account */}
         <form onSubmit={handleAddAccount} className="bg-slate-50 dark:bg-black/40 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-white/10 space-y-3">
-          <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+          <h4 className="font-bold text-sm text-slate-950 dark:text-white flex items-center gap-2">
             <Plus className="w-4 h-4 text-primary" />
             Ajouter un nouveau compte joueur
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-4">
-              <label className="text-xs font-semibold text-slate-500 mb-1 block">Jeu</label>
+              <label className="text-xs font-semibold text-slate-800 dark:text-slate-400 mb-1 block">Jeu</label>
               <select 
                 value={newGame} 
                 onChange={(e) => setNewGame(e.target.value)}
-                className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-black/60 px-3 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-primary"
+                className="w-full h-10 rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-black/60 px-3 text-xs font-semibold text-slate-950 dark:text-white focus:outline-none focus:border-primary"
               >
                 {POPULAR_GAMES.map(game => (
                   <option key={game.name} value={game.name}>{game.name}</option>
@@ -159,28 +159,28 @@ export function SavedAccounts({ userId }: { userId: string }) {
             </div>
 
             <div className="sm:col-span-4">
-              <label className="text-xs font-semibold text-slate-500 mb-1 block">Player ID (Requis)</label>
+              <label className="text-xs font-semibold text-slate-800 dark:text-slate-400 mb-1 block">Player ID (Requis)</label>
               <Input 
                 placeholder="Ex: 512345678" 
                 value={newPlayerId}
                 onChange={(e) => setNewPlayerId(e.target.value)}
-                className="h-10 text-xs font-mono rounded-xl bg-white dark:bg-black/60 border-slate-200 dark:border-white/10"
+                className="h-10 text-xs font-mono rounded-xl bg-white dark:bg-black/60 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white"
               />
             </div>
 
             <div className="sm:col-span-4">
-              <label className="text-xs font-semibold text-slate-500 mb-1 block">Pseudo / Surnom (Optionnel)</label>
+              <label className="text-xs font-semibold text-slate-800 dark:text-slate-400 mb-1 block">Pseudo / Surnom (Optionnel)</label>
               <div className="flex gap-2">
                 <Input 
                   placeholder="Ex: ProGamer" 
                   value={newPlayerName}
                   onChange={(e) => setNewPlayerName(e.target.value)}
-                  className="h-10 text-xs rounded-xl bg-white dark:bg-black/60 border-slate-200 dark:border-white/10"
+                  className="h-10 text-xs rounded-xl bg-white dark:bg-black/60 border-slate-300 dark:border-white/10 text-slate-950 dark:text-white"
                 />
                 <Button 
                   type="submit" 
                   disabled={adding} 
-                  className="h-10 px-4 bg-primary hover:bg-primary/90 rounded-xl shrink-0 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-primary/20"
+                  className="h-10 px-4 bg-primary hover:bg-primary/90 text-white rounded-xl shrink-0 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-primary/20"
                 >
                   {adding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                   <span>{adding ? "..." : "Ajouter"}</span>
@@ -198,10 +198,10 @@ export function SavedAccounts({ userId }: { userId: string }) {
               <span>Chargement de vos comptes...</span>
             </div>
           ) : accounts.length === 0 ? (
-            <div className="text-center py-10 px-4 text-muted-foreground bg-slate-50 dark:bg-white/5 rounded-2xl border border-dashed border-slate-200 dark:border-white/10">
-              <Gamepad2 className="w-10 h-10 mx-auto mb-2 text-slate-400 opacity-60" />
-              <p className="font-medium text-sm">Aucun compte enregistré pour le moment.</p>
-              <p className="text-xs text-slate-500 mt-1">Ajoutez votre identifiant joueur ci-dessus pour vos futures recharges rapides.</p>
+            <div className="text-center py-10 px-4 text-slate-700 dark:text-muted-foreground bg-slate-50 dark:bg-white/5 rounded-2xl border border-dashed border-slate-300 dark:border-white/10">
+              <Gamepad2 className="w-10 h-10 mx-auto mb-2 text-slate-600 dark:text-slate-400 opacity-70" />
+              <p className="font-medium text-sm text-slate-900 dark:text-slate-200">Aucun compte enregistré pour le moment.</p>
+              <p className="text-xs text-slate-700 dark:text-slate-400 mt-1">Ajoutez votre identifiant joueur ci-dessus pour vos futures recharges rapides.</p>
             </div>
           ) : (
             accounts.map((acc, i) => (

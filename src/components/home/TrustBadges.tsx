@@ -48,15 +48,15 @@ export function TrustBadges() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: index * 0.1 }}
-              className="bg-black/20 dark:bg-white/5 backdrop-blur-sm border border-black/5 dark:border-white/10 rounded-2xl p-4 sm:p-6 flex flex-col items-center text-center group hover:-translate-y-1 transition-transform duration-300 shadow-xl"
+              className="bg-white/95 dark:bg-white/5 backdrop-blur-sm border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 flex flex-col items-center text-center group hover:-translate-y-1 transition-transform duration-300 shadow-lg dark:shadow-xl"
             >
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-colors duration-300 ${feature.bg} group-hover:scale-110`}>
                 <feature.icon className={`w-6 h-6 ${feature.color}`} />
               </div>
-              <h3 className="font-bold text-slate-900 dark:text-white mb-1 text-sm sm:text-base">
+              <h3 className="font-bold text-slate-950 dark:text-white mb-1 text-sm sm:text-base">
                 {feature.title}
               </h3>
-              <p className="text-xs text-slate-600 dark:text-muted-foreground hidden sm:block">
+              <p className="text-xs text-slate-700 dark:text-muted-foreground hidden sm:block">
                 {feature.description}
               </p>
             </motion.div>

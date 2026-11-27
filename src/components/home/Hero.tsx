@@ -28,12 +28,12 @@ export function Hero() {
               {t("badge")}
             </Badge>
             
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-950 dark:text-white leading-tight">
               {t("title1")} <br />
               <span className="text-gradient">{t("title2")}</span>
             </h1>
             
-            <p className="text-lg text-slate-600 dark:text-muted-foreground max-w-[480px]">
+            <p className="text-lg text-slate-800 dark:text-muted-foreground max-w-[480px]">
               {t("description")}
             </p>
             

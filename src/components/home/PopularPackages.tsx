@@ -120,10 +120,10 @@ export function PopularPackages() {
               <Sparkles className="w-3.5 h-3.5" />
               {t("title")}
             </div>
-            <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight mb-3 text-slate-900 dark:text-white">
+            <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight mb-3 text-slate-950 dark:text-white">
               {t("title")}
             </h2>
-            <p className="text-muted-foreground text-sm md:text-base">
+            <p className="text-slate-700 dark:text-muted-foreground text-sm md:text-base">
               {t("description")}
             </p>
           </div>
