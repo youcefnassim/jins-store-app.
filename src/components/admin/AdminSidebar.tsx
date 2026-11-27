@@ -64,7 +64,7 @@ export function AdminSidebar({ onClose }: AdminSidebarProps) {
             <img src="/logo.jpg" alt="Jin's Store Logo" className="w-full h-full object-cover" />
           </div>
           <div>
-            <p className="font-bold text-slate-900 dark:text-white text-sm">Jin's Store</p>
+            <p className="font-bold text-slate-900 dark:text-white text-sm">Jin&apos;s Store</p>
             <p className="text-xs text-primary font-semibold">{t("panel")}</p>
           </div>
         </div>

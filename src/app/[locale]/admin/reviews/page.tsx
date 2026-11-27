@@ -28,7 +28,7 @@ export default function AdminReviewsPage() {
       } else {
         throw new Error(data.error);
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Erreur lors du chargement des avis");
     } finally {
       setLoading(false);
@@ -36,7 +36,22 @@ export default function AdminReviewsPage() {
   };
 
   useEffect(() => {
-    fetchReviews();
+    let cancelled = false;
+    fetch("/api/admin/reviews")
+      .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+      .then(({ ok, data }) => {
+        if (!cancelled) {
+          if (ok) setReviews(data.reviews);
+          else toast.error("Erreur lors du chargement des avis");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Erreur lors du chargement des avis");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, []);
 
   const handleToggleApproval = async (id: string, currentStatus: boolean) => {
@@ -53,8 +68,8 @@ export default function AdminReviewsPage() {
       } else {
         throw new Error(data.error);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de la modification.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la modification.");
     }
   };
 
@@ -69,8 +84,8 @@ export default function AdminReviewsPage() {
       } else {
         throw new Error(data.error);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de la suppression.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression.");
     }
   };
 

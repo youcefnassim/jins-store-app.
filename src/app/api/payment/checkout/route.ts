@@ -39,6 +39,7 @@ export async function POST(request: NextRequest) {
       locale = 'fr',
       promoCode: promoCodeRaw,
       quantity: rawQuantity,
+      chargilyMethod,
     } = body;
 
     const quantity = Math.max(1, Math.min(99, Number(rawQuantity) || 1));
@@ -52,7 +53,13 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = getSupabaseAdmin();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://jins-store-app-neon.vercel.app';
+    const envAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+    const isProdLocalFallback =
+      process.env.NODE_ENV === 'production' && (!envAppUrl || envAppUrl.includes('localhost'));
+    const appUrl =
+      (!isProdLocalFallback && envAppUrl) ||
+      request.nextUrl.origin ||
+      'https://jins-store.vercel.app';
     const safeLocale = ['fr', 'ar', 'en'].includes(locale) ? locale : 'fr';
 
     const { data: pkg, error: pkgError } = await admin
@@ -134,7 +141,7 @@ export async function POST(request: NextRequest) {
     const checkoutPayload = {
       amount: price,
       currency: 'dzd',
-      payment_method: 'edahabia',
+      payment_method: chargilyMethod === 'cib' ? 'cib' : 'edahabia',
       success_url: `${appUrl}/${safeLocale}/order/success?id=${order.id}&method=chargily`,
       failure_url: `${appUrl}/${safeLocale}/recharge?error=payment_failed&order=${order.id}`,
       webhook_endpoint: `${appUrl}/api/payment/webhook`,

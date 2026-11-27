@@ -19,7 +19,7 @@ export type Order = {
 };
 
 // In-memory mock database for orders
-let mockOrders: Order[] = [];
+const mockOrders: Order[] = [];
 
 export const api = {
   async getGames(): Promise<Game[]> {

@@ -12,12 +12,12 @@ export function SpeedDialFAB() {
   const [whatsappUrl, setWhatsappUrl] = useState<string>("https://wa.me/213555000000");
 
   // Completely hide the FAB on checkout, recharge, and game purchase pages to prevent overlapping payment forms
-  const isOrderOrFormPage = pathname?.includes("/recharge") || pathname?.includes("/checkout") || pathname?.includes("/order");
-  if (isOrderOrFormPage) {
-    return null;
-  }
+  const isOrderOrFormPage = Boolean(
+    pathname?.includes("/recharge") || pathname?.includes("/checkout") || pathname?.includes("/order")
+  );
 
   useEffect(() => {
+    if (isOrderOrFormPage) return;
     fetch("/api/settings/payments")
       .then((r) => r.json())
       .then((d) => {
@@ -29,13 +29,18 @@ export function SpeedDialFAB() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [isOrderOrFormPage]);
 
   useEffect(() => {
+    if (isOrderOrFormPage) return;
     const handleScroll = () => setShowScrollTop(window.scrollY > 300);
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  }, [isOrderOrFormPage]);
+
+  if (isOrderOrFormPage) {
+    return null;
+  }
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, X } from "lucide-react";
-import { siteConfig } from "@/config/site";
 
 // Mock data for social proof
 const mockPurchases = [
@@ -19,30 +18,31 @@ export function SocialProofPopup() {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    // Initial delay before showing first popup
-    const initialTimer = setTimeout(() => {
-      showNextPopup();
-    }, 5000);
+    let hideTimer: ReturnType<typeof setTimeout>;
+    let nextTimer: ReturnType<typeof setTimeout>;
 
-    return () => clearTimeout(initialTimer);
+    const showNextPopup = () => {
+      const randomPurchase = mockPurchases[Math.floor(Math.random() * mockPurchases.length)];
+      setCurrentPurchase(randomPurchase);
+      setIsVisible(true);
+
+      hideTimer = setTimeout(() => {
+        setIsVisible(false);
+        const nextDelay = Math.floor(Math.random() * 20000) + 10000;
+        nextTimer = setTimeout(() => {
+          showNextPopup();
+        }, nextDelay);
+      }, 4000);
+    };
+
+    const showTimer = setTimeout(showNextPopup, 5000);
+
+    return () => {
+      clearTimeout(showTimer);
+      clearTimeout(hideTimer);
+      clearTimeout(nextTimer);
+    };
   }, []);
-
-  const showNextPopup = () => {
-    const randomPurchase = mockPurchases[Math.floor(Math.random() * mockPurchases.length)];
-    setCurrentPurchase(randomPurchase);
-    setIsVisible(true);
-
-    // Hide after 4 seconds
-    setTimeout(() => {
-      setIsVisible(false);
-      
-      // Schedule next popup (between 10s and 30s)
-      const nextDelay = Math.floor(Math.random() * 20000) + 10000;
-      setTimeout(() => {
-        showNextPopup();
-      }, nextDelay);
-    }, 4000);
-  };
 
   return (
     <AnimatePresence>
@@ -63,7 +63,7 @@ export function SocialProofPopup() {
                 <span className="font-bold text-primary">{currentPurchase.name}</span> de {currentPurchase.city}
               </p>
               <p className="text-xs text-muted-foreground">
-                vient d'acheter <span className="text-white font-bold">{currentPurchase.item}</span>
+                vient d&apos;acheter <span className="text-white font-bold">{currentPurchase.item}</span>
               </p>
               <p className="text-[10px] text-muted-foreground/70 mt-1">{currentPurchase.time}</p>
             </div>

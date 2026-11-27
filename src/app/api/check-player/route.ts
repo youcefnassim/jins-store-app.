@@ -191,6 +191,13 @@ export async function POST(request: NextRequest) {
 
     // 2. Free Fire verification
     if (cleanGame.includes('free-fire') || cleanGame === 'freefire') {
+      if (!/^\d{5,15}$/.test(cleanId)) {
+        return NextResponse.json(
+          { success: false, valid: false, error: 'L’UID Free Fire doit contenir uniquement entre 5 et 15 chiffres.' },
+          { status: 400 }
+        );
+      }
+
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -207,6 +214,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({
               success: true,
               valid: true,
+              verified: true,
               nickname: ffData.name,
               game: 'Free Fire',
               playerId: cleanId,
@@ -222,7 +230,7 @@ export async function POST(request: NextRequest) {
         valid: true,
         nickname: null,
         verified: false,
-        message: 'Format d\'ID valide.',
+        message: "Format d'UID Free Fire valide.",
         game: 'Free Fire',
         playerId: cleanId,
       });
@@ -230,12 +238,19 @@ export async function POST(request: NextRequest) {
 
     // 3. PUBG Mobile verification
     if (cleanGame.includes('pubg')) {
+      if (!/^\d{6,15}$/.test(cleanId)) {
+        return NextResponse.json(
+          { success: false, valid: false, error: 'L’ID PUBG Mobile doit contenir uniquement entre 6 et 15 chiffres.' },
+          { status: 400 }
+        );
+      }
+
       return NextResponse.json({
         success: true,
         valid: true,
         nickname: null,
         verified: false,
-        message: 'Format d\'ID valide.',
+        message: "Format d'ID PUBG Mobile valide.",
         game: 'PUBG Mobile',
         playerId: cleanId,
       });

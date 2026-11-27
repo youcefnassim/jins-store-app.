@@ -11,6 +11,8 @@ export interface TopupOrderPayload {
   gameSlug?: string;
   package: string;
   packageCode?: string;
+  category?: number;
+  quantity?: number;
   playerId: string;
   zoneId?: string;
   server?: string;
@@ -34,6 +36,7 @@ export interface ProviderBalance {
   balance: number;
   currency: string;
   isLive: boolean;
+  error?: string;
 }
 
 export interface ITopupProvider {

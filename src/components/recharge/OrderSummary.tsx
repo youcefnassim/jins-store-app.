@@ -6,6 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { siteConfig } from "@/config/site";
 import { Separator } from "@/components/ui/separator";
 import { useLocale, useTranslations } from "next-intl";
+import { useCurrencyStore } from "@/store/useCurrencyStore";
+import {
+  calculateFlexyTotal,
+  DEFAULT_PAYMENT_SETTINGS,
+  isFlexyMethod,
+} from "@/lib/payment-settings";
 
 interface OrderSummaryProps {
   data: OrderData & { promoCode?: string; promoDiscount?: number };
@@ -13,11 +19,14 @@ interface OrderSummaryProps {
   gameName?: string;
 }
 
-export function OrderSummary({ data, step, gameName }: OrderSummaryProps) {
+export function OrderSummary({ data, gameName }: OrderSummaryProps) {
   const t = useTranslations("OrderSummary");
   const locale = useLocale();
   const isAr = locale === "ar";
-  const [flexyFeePercent, setFlexyFeePercent] = useState<number>(20);
+  const { formatPrice, currentCurrency } = useCurrencyStore();
+  const [flexyFeePercent, setFlexyFeePercent] = useState<number>(
+    DEFAULT_PAYMENT_SETTINGS.flexy.feePercent
+  );
 
   useEffect(() => {
     fetch("/api/settings/payments")
@@ -32,18 +41,18 @@ export function OrderSummary({ data, step, gameName }: OrderSummaryProps) {
   }, []);
 
   const quantity = data.quantity || 1;
-  const unitPrice = data.package 
-    ? parseInt(String(data.package.price).replace(/[^0-9]/g, '')) || 0 
+  const unitPrice = data.package
+    ? parseInt(String(data.package.price).replace(/[^0-9]/g, "")) || 0
     : 0;
   const baseTotal = unitPrice * quantity;
-  const discountedTotal = data.promoDiscount 
-    ? Math.round(baseTotal * (1 - data.promoDiscount / 100)) 
+  const discountedTotal = data.promoDiscount
+    ? Math.round(baseTotal * (1 - data.promoDiscount / 100))
     : baseTotal;
 
-  const isFlexy = data.paymentMethod?.id === 'flexy' || 
-    (data.paymentMethod?.name || '').toLowerCase().includes('flexy');
-  const flexyFee = isFlexy ? Math.round(discountedTotal * (flexyFeePercent / 100)) : 0;
-  const finalTotal = discountedTotal + flexyFee;
+  const isFlexy = isFlexyMethod(data.paymentMethod?.id, data.paymentMethod?.name);
+  const flexyCalc = calculateFlexyTotal(discountedTotal, flexyFeePercent);
+  const flexyFee = isFlexy ? flexyCalc.totalFee : 0;
+  const finalTotal = isFlexy ? flexyCalc.finalTotal : discountedTotal;
 
   return (
     <Card className="glass-card border-white/10 shadow-xl overflow-hidden">
@@ -116,15 +125,25 @@ export function OrderSummary({ data, step, gameName }: OrderSummaryProps) {
                 <div className="text-right">
                   <div className="flex flex-col items-end">
                     {(data.promoDiscount || isFlexy) && (
-                      <span className="text-xs text-slate-400 line-through mb-0.5">{baseTotal.toLocaleString()} DZD</span>
+                      <span className="text-xs text-slate-400 line-through mb-0.5">
+                        {isFlexy || currentCurrency === "DZD"
+                          ? `${baseTotal.toLocaleString()} DZD`
+                          : formatPrice(baseTotal)}
+                      </span>
                     )}
                     <span className="text-xl sm:text-2xl font-bold text-white block leading-none mb-1 font-mono">
-                      {finalTotal.toLocaleString()}
+                      {isFlexy
+                        ? finalTotal.toLocaleString()
+                        : currentCurrency === "DZD"
+                        ? finalTotal.toLocaleString()
+                        : formatPrice(finalTotal)}
                     </span>
                   </div>
-                  <span className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                    {siteConfig.currency}
-                  </span>
+                  {(isFlexy || currentCurrency === "DZD") && (
+                    <span className="text-[10px] sm:text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      {siteConfig.currency}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+const subscribeResize = (cb: () => void) => {
+  window.addEventListener("resize", cb);
+  return () => window.removeEventListener("resize", cb);
+};
+const getDesktopPointerSnapshot = () =>
+  typeof window !== "undefined" &&
+  !window.matchMedia("(pointer: coarse)").matches &&
+  window.innerWidth >= 1024;
 
 export function CustomCursor() {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
-  const [enabled, setEnabled] = useState(false);
+  const enabled = useSyncExternalStore(subscribeResize, getDesktopPointerSnapshot, () => false);
 
   useEffect(() => {
-    // Only enable on desktop pointer devices
-    const isTouch = window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 1024;
-    if (isTouch) return;
-
-    setEnabled(true);
+    if (!enabled) return;
 
     let mouseX = -100;
     let mouseY = -100;
@@ -59,7 +64,7 @@ export function CustomCursor() {
       window.removeEventListener("mousemove", onMouseMove);
       cancelAnimationFrame(animationFrameId);
     };
-  }, []);
+  }, [enabled]);
 
   if (!enabled) return null;
 

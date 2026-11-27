@@ -1,14 +1,14 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Loader2, KeyRound, Mail, Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 
 function AdminLoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,8 +35,8 @@ function AdminLoginForm() {
       const match = typeof window !== 'undefined' ? window.location.pathname.match(/^\/(fr|ar|en)/) : null;
       const currentLocale = match ? match[1] : 'fr';
       window.location.href = `/${currentLocale}/admin/dashboard`;
-    } catch (error: any) {
-      toast.error(error.message || "Erreur de connexion");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Erreur de connexion");
       setLoading(false);
     }
   };
@@ -130,7 +130,7 @@ function AdminLoginForm() {
 
         <div className="mt-8 pt-6 border-t border-white/10 text-center">
           <p className="text-xs text-slate-500">
-            Retourner au <a href="/" className="text-primary hover:underline">site public</a>
+            Retourner au <Link href="/" className="text-primary hover:underline">site public</Link>
           </p>
         </div>
       </motion.div>

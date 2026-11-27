@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, AlertTriangle, Home } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 
 export default function LocaleError({
   error,
@@ -23,7 +23,7 @@ export default function LocaleError({
       </div>
       
       <h2 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white mb-2">
-        Une erreur s'est produite lors du chargement
+        Une erreur s&apos;est produite lors du chargement
       </h2>
       
       <p className="text-slate-500 dark:text-slate-400 max-w-md mb-8 text-sm leading-relaxed">
@@ -45,7 +45,7 @@ export default function LocaleError({
         >
           <Link href="/">
             <Home className="w-4 h-4 mr-2" />
-            Retour à l'accueil
+            Retour à l&apos;accueil
           </Link>
         </Button>
       </div>

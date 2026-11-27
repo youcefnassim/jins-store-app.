@@ -28,10 +28,14 @@ export function PopularPackages() {
     fetch('/api/games')
       .then(res => res.json())
       .then(data => {
-        if (data.games) {
-          const mlbb = data.games.find((g: any) => g.slug === 'mobile-legends');
+        if (Array.isArray(data.games)) {
+          type ApiGameWithPkgs = {
+            slug: string;
+            packages?: Array<{ id?: string; label: string; price: number; popular?: boolean }>;
+          };
+          const mlbb = (data.games as ApiGameWithPkgs[]).find((g) => g.slug === 'mobile-legends');
           if (mlbb && mlbb.packages && mlbb.packages.length > 0) {
-            const mapped: Package[] = mlbb.packages.map((pkg: any) => ({
+            const mapped: Package[] = mlbb.packages.map((pkg) => ({
               id: pkg.id || `mlbb-${pkg.price}`,
               gameId: 'mobile-legends',
               amount: pkg.label.replace(/[^0-9]/g, '') || pkg.label,

@@ -4,9 +4,9 @@
   "description": "Official JSON request payloads and structure for MooGold Game Top-up API (https://doc.moogold.com/)",
   "baseUrl": "https://moogold.com/wp-json/v1/api",
   "credentials": {
-    "userId": "627657",
-    "partnerId": "ce9e055f2ff9e1177e3a4c6a525f8abd",
-    "secretKey": "wcZBcjn4UP"
+    "userId": "<VOTRE_MOOGOLD_USER_ID>",
+    "partnerId": "<VOTRE_MOOGOLD_PARTNER_ID>",
+    "secretKey": "<VOTRE_MOOGOLD_SECRET_KEY>"
   },
   "requiredHeaders": {
     "Content-Type": "application/json",
@@ -121,3 +121,4 @@
     }
   }
 }
+

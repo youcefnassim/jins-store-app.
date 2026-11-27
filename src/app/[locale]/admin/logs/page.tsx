@@ -24,6 +24,96 @@ const formatTime = (dateStr: string) => {
   return d.toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit' }) + " — " + d.toLocaleDateString('fr');
 };
 
+interface AuditLogRow {
+  id: string;
+  action: string;
+  admin_email: string;
+  target_type: string;
+  created_at: string;
+}
+
+interface OrderLogRow {
+  id: string;
+  game?: string | null;
+  status: string;
+  created_at: string;
+  profiles?: {
+    email?: string | null;
+    name?: string | null;
+  } | null;
+}
+
+interface RealtimeOrderRow {
+  id?: string;
+  game?: string | null;
+  status?: string | null;
+}
+
+async function loadAuditAndOrderLogs(): Promise<LogEntry[]> {
+  const generatedLogs: LogEntry[] = [];
+
+  try {
+    const auditRes = await fetch('/api/admin/logs');
+    if (auditRes.ok) {
+      const auditData = await auditRes.json();
+      if (Array.isArray(auditData.logs)) {
+        (auditData.logs as AuditLogRow[]).forEach((log) => {
+          generatedLogs.push({
+            id: log.id,
+            type: 'admin_action',
+            message: `[${log.action}] par ${log.admin_email} sur ${log.target_type}`,
+            time: formatTime(log.created_at),
+            timestamp: new Date(log.created_at).getTime(),
+          });
+        });
+      }
+    }
+  } catch {
+    // Fallback gracefully
+  }
+
+  const { data: orders, error } = await supabase
+    .from('orders')
+    .select('id, game, status, created_at, profiles(email, name)')
+    .order('created_at', { ascending: false })
+    .limit(30);
+
+  if (orders && !error) {
+    (orders as OrderLogRow[]).forEach((order) => {
+      const userName = order.profiles?.name || order.profiles?.email?.split('@')[0] || "Un client";
+
+      generatedLogs.push({
+        id: `${order.id}-created`,
+        type: "order_created",
+        message: `${userName} a passé une commande pour ${order.game || 'un jeu'}`,
+        time: formatTime(order.created_at),
+        timestamp: new Date(order.created_at).getTime(),
+      });
+
+      if (order.status === 'completed') {
+        generatedLogs.push({
+          id: `${order.id}-approved`,
+          type: "order_approved",
+          message: `Commande de ${userName} (${order.game || 'un jeu'}) approuvée`,
+          time: formatTime(order.created_at),
+          timestamp: new Date(order.created_at).getTime() + 1000,
+        });
+      } else if (order.status === 'rejected') {
+        generatedLogs.push({
+          id: `${order.id}-rejected`,
+          type: "order_rejected",
+          message: `Commande de ${userName} (${order.game || 'un jeu'}) rejetée`,
+          time: formatTime(order.created_at),
+          timestamp: new Date(order.created_at).getTime() + 1000,
+        });
+      }
+    });
+  }
+
+  generatedLogs.sort((a, b) => b.timestamp - a.timestamp);
+  return generatedLogs.slice(0, 50);
+}
+
 export default function AdminLogsPage() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,74 +121,9 @@ export default function AdminLogsPage() {
   const fetchLogs = async () => {
     setLoading(true);
     try {
-      const generatedLogs: LogEntry[] = [];
-
-      // 1. Fetch server audit logs from /api/admin/logs
-      try {
-        const auditRes = await fetch('/api/admin/logs');
-        if (auditRes.ok) {
-          const auditData = await auditRes.json();
-          if (Array.isArray(auditData.logs)) {
-            auditData.logs.forEach((log: any) => {
-              generatedLogs.push({
-                id: log.id,
-                type: 'admin_action',
-                message: `[${log.action}] par ${log.admin_email} sur ${log.target_type}`,
-                time: formatTime(log.created_at),
-                timestamp: new Date(log.created_at).getTime(),
-              });
-            });
-          }
-        }
-      } catch {
-        // Fallback gracefully
-      }
-
-      // 2. Fetch recent orders
-      const { data: orders, error } = await supabase
-        .from('orders')
-        .select('id, game, status, created_at, profiles(email, name)')
-        .order('created_at', { ascending: false })
-        .limit(30);
-        
-      if (orders && !error) {
-        orders.forEach((order: any) => {
-          const userName = order.profiles?.name || order.profiles?.email?.split('@')[0] || "Un client";
-          
-          // Log Creation
-          generatedLogs.push({
-            id: `${order.id}-created`,
-            type: "order_created",
-            message: `${userName} a passé une commande pour ${order.game || 'un jeu'}`,
-            time: formatTime(order.created_at),
-            timestamp: new Date(order.created_at).getTime()
-          });
-          
-          // Log Approval/Rejection
-          if (order.status === 'completed') {
-            generatedLogs.push({
-              id: `${order.id}-approved`,
-              type: "order_approved",
-              message: `Commande de ${userName} (${order.game || 'un jeu'}) approuvée`,
-              time: formatTime(order.created_at), 
-              timestamp: new Date(order.created_at).getTime() + 1000 
-            });
-          } else if (order.status === 'rejected') {
-            generatedLogs.push({
-              id: `${order.id}-rejected`,
-              type: "order_rejected",
-              message: `Commande de ${userName} (${order.game || 'un jeu'}) rejetée`,
-              time: formatTime(order.created_at),
-              timestamp: new Date(order.created_at).getTime() + 1000
-            });
-          }
-        });
-      }
-
-      // Sort by timestamp desc
-      generatedLogs.sort((a, b) => b.timestamp - a.timestamp);
-      setLogs(generatedLogs.slice(0, 50));
-    } catch(err) {
+      const latest = await loadAuditAndOrderLogs();
+      setLogs(latest);
+    } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
@@ -106,7 +131,17 @@ export default function AdminLogsPage() {
   };
 
   useEffect(() => {
-    fetchLogs();
+    let cancelled = false;
+    loadAuditAndOrderLogs()
+      .then((latest) => {
+        if (!cancelled) setLogs(latest);
+      })
+      .catch((err) => {
+        console.error(err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     // Supabase Realtime Subscription for LIVE updates
     const channel = supabase
@@ -115,8 +150,8 @@ export default function AdminLogsPage() {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders' },
         (payload) => {
-          const order = payload.new as any;
-          const oldOrder = payload.old as any;
+          const order = (payload.new || {}) as RealtimeOrderRow;
+          const oldOrder = (payload.old || {}) as RealtimeOrderRow;
           const eventType = payload.eventType;
           const now = Date.now();
           
@@ -147,6 +182,7 @@ export default function AdminLogsPage() {
       .subscribe();
 
     return () => {
+      cancelled = true;
       supabase.removeChannel(channel);
     };
   }, []);

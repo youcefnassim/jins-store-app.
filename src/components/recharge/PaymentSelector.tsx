@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { PaymentMethod } from "@/lib/mock-data";
-import { api } from "@/lib/api";
+import { useState, useEffect, useRef } from "react";
+import { PaymentMethod, paymentMethods as defaultPaymentMethods } from "@/lib/mock-data";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { 
@@ -14,9 +13,13 @@ import { cn } from "@/lib/utils";
 import { siteConfig } from "@/config/site";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
-import { DEFAULT_PAYMENT_SETTINGS, PaymentAccountsSettings } from "@/lib/payment-settings";
+import {
+  calculateFlexyTotal,
+  DEFAULT_PAYMENT_SETTINGS,
+  PaymentAccountsSettings,
+} from "@/lib/payment-settings";
+import { useCurrencyStore } from "@/store/useCurrencyStore";
 import { toast } from "sonner";
-import { useRef } from "react";
 
 interface PaymentSelectorProps {
   selectedPayment?: PaymentMethod;
@@ -46,8 +49,8 @@ export function PaymentSelector({
   const tProof = useTranslations("ProofUpload");
   const locale = useLocale();
   const isAr = locale === "ar";
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { rates } = useCurrencyStore();
+  const methods = defaultPaymentMethods.filter((m) => m.active);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
@@ -141,12 +144,6 @@ export function PaymentSelector({
 
   useEffect(() => {
     let isMounted = true;
-    api.getPaymentMethods().then((res) => {
-      if (isMounted) {
-        setMethods(res);
-        setLoading(false);
-      }
-    });
 
     fetch("/api/settings/payments")
       .then((res) => res.json())
@@ -335,13 +332,14 @@ export function PaymentSelector({
   // Dynamic currency logic
   const isRedotPay = selectedPayment?.id === "redotpay" || selectedPayment?.id === "binance";
   const isFlexy = selectedPayment?.id === "flexy";
-  const rawFlexyAmount = isFlexy ? Math.round(amount * (1 + paySettings.flexy.feePercent / 100)) : 0;
-  // Anti-Maktivi offset: avoid 500, 1000, 1500, 2000, 2510...
-  const antiMaktiviExtra = (isFlexy && rawFlexyAmount % 500 === 0 && rawFlexyAmount >= 500) ? 10 : 0;
-  const flexyAmount = rawFlexyAmount + antiMaktiviExtra;
+  const flexyCalc = calculateFlexyTotal(amount, paySettings.flexy.feePercent);
+  const rawFlexyAmount = flexyCalc.rawTotal;
+  const antiMaktiviExtra = isFlexy ? flexyCalc.antiMaktiviExtra : 0;
+  const flexyAmount = flexyCalc.finalTotal;
+  const usdRate = rates.USD > 0 ? rates.USD : 242;
 
-  const displayAmount = isRedotPay 
-    ? (amount / 240).toFixed(2) // Conversion rate: 1 USD = 240 DZD
+  const displayAmount = isRedotPay
+    ? (amount / usdRate).toFixed(2)
     : isFlexy
     ? flexyAmount
     : amount;
@@ -397,11 +395,6 @@ export function PaymentSelector({
       </CardHeader>
 
       <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
-        {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="w-8 h-8 text-primary animate-spin" />
-          </div>
-        ) : (
           <div className="space-y-4 sm:space-y-5">
             
             {/* Selected Method Details & Instructions (AU-DESSUS - Displays at top when clicked) */}
@@ -805,7 +798,7 @@ export function PaymentSelector({
                             <div className="truncate">
                               <p className="text-xs font-semibold text-white truncate">{proofFile?.name}</p>
                               <p className="text-[10px] text-emerald-400 font-medium">
-                                ✓ {isFlexy ? "SMS prêt" : "Reçu prêt"} ({(proofFile?.size! / 1024 / 1024).toFixed(2)} Mo)
+                                ✓ {isFlexy ? "SMS prêt" : "Reçu prêt"} ({(((proofFile?.size ?? 0) / 1024) / 1024).toFixed(2)} Mo)
                               </p>
                             </div>
                           </div>
@@ -963,7 +956,6 @@ export function PaymentSelector({
               </Button>
             </div>
           </div>
-        )}
       </CardContent>
     </Card>
   );

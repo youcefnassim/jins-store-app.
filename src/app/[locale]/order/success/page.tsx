@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, ArrowRight, MessageCircle } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 import { siteConfig } from "@/config/site";
 import { getTranslations } from "next-intl/server";
 
@@ -47,10 +47,10 @@ export default async function OrderSuccessPage({
           </Button>
 
           <Button asChild variant="ghost" className="w-full h-12 text-muted-foreground hover:text-slate-900 dark:hover:text-white mt-2">
-            <Link href={`https://wa.me/${siteConfig.supportWhatsApp.replace('+', '')}`} target="_blank">
+            <a href={`https://wa.me/${siteConfig.supportWhatsApp.replace('+', '')}`} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="mr-2 rtl:ml-2 rtl:mr-0 w-4 h-4" />
               {t("contact_support")}
-            </Link>
+            </a>
           </Button>
         </div>
       </div>

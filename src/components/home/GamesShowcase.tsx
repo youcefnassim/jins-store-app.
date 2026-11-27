@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link } from "@/i18n/routing";
 import { motion } from "framer-motion";
 import Tilt from "react-parallax-tilt";
@@ -101,16 +101,17 @@ const DEFAULT_GAMES_METADATA: Record<string, Partial<GameCardData>> = {
   },
 };
 
+const subscribeTouch = () => () => {};
+const getTouchSnapshot = () =>
+  typeof window !== "undefined" &&
+  (window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window);
+
 export function GamesShowcase() {
   const t = useTranslations("GamesShowcase");
   const locale = useLocale();
   const isAr = locale === "ar";
   const { formatPrice } = useCurrencyStore();
-  const [isTouchDevice, setIsTouchDevice] = useState(false);
-
-  useEffect(() => {
-    setIsTouchDevice(window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window);
-  }, []);
+  const isTouchDevice = useSyncExternalStore(subscribeTouch, getTouchSnapshot, () => false);
 
   const [games, setGames] = useState<GameCardData[]>([
     {
@@ -173,11 +174,18 @@ export function GamesShowcase() {
       try {
         const res = await fetch("/api/games");
         const data = await res.json();
-        if (data.games && data.games.length > 0) {
-          const mapped: GameCardData[] = data.games.map((g: any) => {
+        if (Array.isArray(data.games) && data.games.length > 0) {
+          type ApiShowcaseGame = {
+            id?: string;
+            slug: string;
+            name: string;
+            image_url?: string | null;
+            packages?: Array<{ label: string; price: number }>;
+          };
+          const mapped: GameCardData[] = (data.games as ApiShowcaseGame[]).map((g) => {
             const meta = DEFAULT_GAMES_METADATA[g.slug] || {};
             const minPkgPrice = g.packages && g.packages.length > 0
-              ? Math.min(...g.packages.map((p: any) => p.price))
+              ? Math.min(...g.packages.map((p) => p.price))
               : (meta.minPrice || 150);
 
             // Extract currency label
@@ -303,7 +311,7 @@ export function GamesShowcase() {
                           <span
                             className={`px-2 py-0.5 sm:px-3 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-bold tracking-wide uppercase border backdrop-blur-md truncate ${game.theme.badgeStyle}`}
                           >
-                            {t(game.tag as any)}
+                            {t(game.tag as Parameters<typeof t>[0])}
                           </span>
 
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-black/40 border border-white/15 text-[9px] sm:text-[11px] font-semibold text-amber-300 backdrop-blur-md shrink-0">
@@ -332,7 +340,7 @@ export function GamesShowcase() {
                           {/* Floating Promotional Offer Pill */}
                           <div className="mt-2 px-2.5 py-0.5 sm:px-3.5 sm:py-1 rounded-full bg-white/10 dark:bg-white/5 border border-white/20 text-white text-[9px] sm:text-[11px] font-bold tracking-wide flex items-center gap-1 sm:gap-1.5 backdrop-blur-md shadow-sm group-hover:border-primary/50 transition-colors max-w-full">
                             <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400 shrink-0" />
-                            <span className="truncate">{t(game.promoBadge as any)}</span>
+                            <span className="truncate">{t(game.promoBadge as Parameters<typeof t>[0])}</span>
                           </div>
                         </div>
 

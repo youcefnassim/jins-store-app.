@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkAdminAuth } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getSiteSetting, saveSiteSetting } from '@/lib/settingsStore';
+import { DEFAULT_PAYMENT_SETTINGS } from '@/lib/payment-settings';
 
-const DEFAULT_FLEXY_PHONE = "0550000000";
+const DEFAULT_FLEXY_PHONE = DEFAULT_PAYMENT_SETTINGS.flexy.phone;
 
 export async function GET(request: NextRequest) {
   try {

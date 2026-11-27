@@ -39,8 +39,8 @@ export async function createOrder(params: CreateOrderParams) {
     }
 
     return { success: true, orderId: data.orderId };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error in createOrder helper:', error);
-    throw new Error(error.message || 'Échec de création de la commande');
+    throw new Error(error instanceof Error ? error.message : 'Échec de création de la commande');
   }
 }

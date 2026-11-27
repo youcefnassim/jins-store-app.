@@ -1,13 +1,16 @@
 "use client";
 
 import { useCartStore } from "@/store/useCartStore";
+import { useCurrencyStore } from "@/store/useCurrencyStore";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { ShoppingCart, Trash2, Plus, Minus, X } from "lucide-react";
+import { ShoppingCart, Plus, Minus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
+
+const emptySubscribe = () => () => {};
 
 const getGameImage = (gameId?: string, image?: string) => {
   if (image && !image.includes("upload.wikimedia.org")) return image;
@@ -20,13 +23,10 @@ const getGameImage = (gameId?: string, image?: string) => {
 
 export function CartSidebar({ children }: { children?: React.ReactNode }) {
   const { items, removeItem, updateQuantity, getTotalPrice, getItemCount } = useCartStore();
-  const [mounted, setMounted] = useState(false);
+  const { formatPrice } = useCurrencyStore();
   const [isOpen, setIsOpen] = useState(false);
   const t = useTranslations("Cart");
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   if (!mounted) return null;
 
@@ -137,10 +137,7 @@ export function CartSidebar({ children }: { children?: React.ReactNode }) {
 
                         <div className="text-right whitespace-nowrap shrink-0">
                           <span className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white font-mono tracking-tight">
-                            {(item.price * item.quantity).toLocaleString()}
-                          </span>
-                          <span className="text-[11px] font-bold text-primary ml-1">
-                            DZD
+                            {formatPrice(item.price * item.quantity)}
                           </span>
                         </div>
                       </div>
@@ -156,8 +153,8 @@ export function CartSidebar({ children }: { children?: React.ReactNode }) {
           <div className="p-6 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 backdrop-blur-xl">
             <div className="flex items-center justify-between mb-4">
               <span className="text-slate-600 dark:text-slate-400">{t("total")} ({totalItems} {t("items")})</span>
-              <span className="text-xl font-bold text-slate-900 dark:text-white">
-                {getTotalPrice().toLocaleString()} DZD
+              <span className="text-xl font-bold text-slate-900 dark:text-white font-mono">
+                {formatPrice(getTotalPrice())}
               </span>
             </div>
             <Button asChild className="w-full h-12 bg-primary hover:bg-primary/90 text-white rounded-xl font-semibold text-base">

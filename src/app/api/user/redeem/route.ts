@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { tierId } = await request.json();
-    const tier = REDEEM_TIERS.find(t => t.id === tierId);
+    const tier = REDEEM_TIERS.find((t) => t.id === tierId);
 
     if (!tier) {
       return NextResponse.json({ error: 'Palier de points invalide' }, { status: 400 });
@@ -25,46 +25,63 @@ export async function POST(request: NextRequest) {
 
     const admin = getSupabaseAdmin();
 
-    // Check user points
+    // 1. Fetch current points
     const { data: profile, error: profErr } = await admin
       .from('profiles')
       .select('points')
       .eq('id', user.id)
       .single();
 
-    const currentPoints = profile?.points || 0;
-    if (currentPoints < tier.points) {
-      return NextResponse.json({ 
-        error: `Points insuffisants. Vous avez ${currentPoints} PTS, il vous faut ${tier.points} PTS.` 
-      }, { status: 400 });
+    if (profErr || !profile) {
+      return NextResponse.json({ error: 'Profil introuvable' }, { status: 404 });
     }
 
-    // Generate unique promo code
+    const currentPoints = profile.points || 0;
+    if (currentPoints < tier.points) {
+      return NextResponse.json(
+        {
+          error: `Points insuffisants. Vous avez ${currentPoints} PTS, il vous faut ${tier.points} PTS.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    // 2. Atomic Compare-And-Swap deduction BEFORE generating promo code (prevents double-spend race)
+    const newPoints = currentPoints - tier.points;
+    const { data: deductedRows, error: deductErr } = await admin
+      .from('profiles')
+      .update({ points: newPoints })
+      .eq('id', user.id)
+      .eq('points', currentPoints)
+      .select('id');
+
+    if (deductErr || !deductedRows || deductedRows.length === 0) {
+      return NextResponse.json(
+        { error: 'Votre solde de points vient d’être modifié. Veuillez réessayer.' },
+        { status: 409 }
+      );
+    }
+
+    // 3. Generate unique promo code
     const randomSuffix = Math.random().toString(36).substring(2, 7).toUpperCase();
     const code = `JIN-${tier.discount}PCT-${randomSuffix}`;
 
-    // Insert promo code
-    const { error: promoErr } = await admin
-      .from('promo_codes')
-      .insert({
-        code,
-        discount_percentage: tier.discount,
-        max_uses: 1,
-        current_uses: 0,
-        active: true,
-      });
+    const { error: promoErr } = await admin.from('promo_codes').insert({
+      code,
+      discount_percentage: tier.discount,
+      max_uses: 1,
+      current_uses: 0,
+      active: true,
+    });
 
     if (promoErr) {
-      console.error('Error generating promo code:', promoErr);
+      console.error('Error generating promo code, rolling back points:', promoErr);
+      await admin
+        .from('profiles')
+        .update({ points: currentPoints })
+        .eq('id', user.id);
       return NextResponse.json({ error: 'Erreur lors de la génération du code promo' }, { status: 500 });
     }
-
-    // Deduct points
-    const newPoints = Math.max(0, currentPoints - tier.points);
-    await admin
-      .from('profiles')
-      .update({ points: newPoints })
-      .eq('id', user.id);
 
     return NextResponse.json({
       success: true,

@@ -4,7 +4,6 @@ import { MessageCircle, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { siteConfig } from "@/config/site";
-import Link from "next/link";
 
 export function FloatingChat() {
   const [isOpen, setIsOpen] = useState(false);
@@ -61,21 +60,23 @@ export function FloatingChat() {
                 </div>
               </div>
               
-              <Link 
+              <a 
                 href={`https://wa.me/${whatsappPhone.replace('+', '')}`} 
                 target="_blank"
+                rel="noopener noreferrer"
                 className="block w-full bg-[#25D366] hover:bg-[#20bd5a] text-white font-medium text-center py-3 rounded-xl transition-colors shadow-lg"
               >
                 Chat on WhatsApp
-              </Link>
+              </a>
               
-              <Link 
+              <a 
                 href={siteConfig.socialLinks.facebook} 
                 target="_blank"
+                rel="noopener noreferrer"
                 className="block w-full bg-[#1877F2] hover:bg-[#166fe5] text-white font-medium text-center py-3 rounded-xl transition-colors shadow-lg"
               >
                 Message on Facebook
-              </Link>
+              </a>
             </div>
           </motion.div>
         )}

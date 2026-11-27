@@ -1,37 +1,64 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
-// Identifiants MooGold
-const PARTNER_ID = process.env.MOOGOLD_PARTNER_ID || 'ce9e055f2ff9e1177e3a4c6a525f8abd';
-const SECRET_KEY = process.env.MOOGOLD_SECRET_KEY || 'wcZBcjn4UP';
+// Charger .env.local si les variables ne sont pas déjà dans process.env
+function loadLocalEnv() {
+  const envPath = path.join(__dirname, '.env.local');
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+    if (key && !process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadLocalEnv();
+
+const PARTNER_ID = process.env.MOOGOLD_PARTNER_ID || '';
+const SECRET_KEY = process.env.MOOGOLD_SECRET_KEY || '';
 const BASE_URL = process.env.MOOGOLD_BASE_URL || 'https://moogold.com/wp-json/v1/api';
+
+if (!PARTNER_ID || !SECRET_KEY) {
+  console.error('❌ MOOGOLD_PARTNER_ID et MOOGOLD_SECRET_KEY doivent être définis dans .env.local ou les variables d’environnement.');
+  process.exit(1);
+}
 
 /**
  * Génère les headers d'authentification MooGold
  * Documentation: https://doc.moogold.com/
  */
-function generateHeaders(path, payload) {
+function generateHeaders(apiPath, payload) {
   const timestamp = Math.floor(Date.now() / 1000);
   const payloadString = JSON.stringify(payload);
-  const stringToSign = payloadString + timestamp + path;
+  const stringToSign = payloadString + timestamp + apiPath;
   const auth = crypto.createHmac('sha256', SECRET_KEY).update(stringToSign).digest('hex');
   const basicAuth = Buffer.from(`${PARTNER_ID}:${SECRET_KEY}`).toString('base64');
 
   return {
     'Content-Type': 'application/json',
-    'Accept': 'application/json',
+    Accept: 'application/json',
     'User-Agent': 'JinsStore/1.0 (+https://jins-store.vercel.app)',
-    'timestamp': String(timestamp),
-    'auth': auth,
-    'Authorization': `Basic ${basicAuth}`,
+    timestamp: String(timestamp),
+    auth,
+    Authorization: `Basic ${basicAuth}`,
   };
 }
 
 /**
  * Envoi d'une requête POST avec le payload JSON
  */
-async function sendRequest(path, payload) {
-  const url = `${BASE_URL}/${path}`;
-  const headers = generateHeaders(path, payload);
+async function sendRequest(apiPath, payload) {
+  const url = `${BASE_URL}/${apiPath}`;
+  const headers = generateHeaders(apiPath, payload);
 
   console.log(`\n========================================`);
   console.log(`Envoi vers : ${url}`);
@@ -61,19 +88,14 @@ async function sendRequest(path, payload) {
   }
 }
 
-// Exemple 1 : Vérifier le solde
 async function testBalance() {
   console.log('--- TEST 1 : Vérification du Solde Wallet ---');
-  const payload = {
-    path: 'user/balance',
-  };
-  await sendRequest('user/balance', payload);
+  await sendRequest('user/balance', { path: 'user/balance' });
 }
 
-// Exemple 2 : Créer une commande de test Mobile Legends
 async function testCreateOrder() {
-  console.log('\n--- TEST 2 : Commande Mobile Legends ---');
-  const payload = {
+  console.log('\n--- TEST 2 : Commande Mobile Legends (sandbox/test) ---');
+  await sendRequest('order/create_order', {
     path: 'order/create_order',
     partnerOrderId: `TEST-${Date.now()}`,
     data: {
@@ -83,10 +105,12 @@ async function testCreateOrder() {
       'User ID': '123456789',
       Server: '1234',
     },
-  };
-  await sendRequest('order/create_order', payload);
+  });
 }
 
 (async () => {
   await testBalance();
+  if (process.argv.includes('--create-order')) {
+    await testCreateOrder();
+  }
 })();

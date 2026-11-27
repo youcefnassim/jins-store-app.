@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/i18n/routing";
 import { ReactNode } from "react";
 
 export function PageTransition({ children }: { children: ReactNode }) {

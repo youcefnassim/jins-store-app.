@@ -120,7 +120,7 @@ export function ProofUpload({ onBack, onSubmit, isSubmitting }: ProofUploadProps
                       </div>
                       <div className="truncate">
                         <p className="text-sm font-medium text-white truncate">{file?.name}</p>
-                        <p className="text-xs text-muted-foreground">{(file?.size! / 1024 / 1024).toFixed(2)} MB</p>
+                        <p className="text-xs text-muted-foreground">{(((file?.size ?? 0) / 1024) / 1024).toFixed(2)} MB</p>
                       </div>
                     </div>
                   </div>

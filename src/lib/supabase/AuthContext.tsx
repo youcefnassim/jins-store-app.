@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { User } from "@supabase/supabase-js";
-import { supabase } from "./client";
 
 interface Profile {
   name?: string;
@@ -39,7 +38,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const data = await res.json();
         setUser(data.user);
         setProfile(data.profile);
-      } catch (err) {
+      } catch {
         setUser(null);
         setProfile(null);
       } finally {

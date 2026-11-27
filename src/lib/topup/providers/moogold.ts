@@ -42,7 +42,7 @@ export class MooGoldTopupProvider implements ITopupProvider {
   /**
    * Validate Player ID (Check username)
    */
-  async validatePlayerId(game: string, playerId: string, zoneId?: string): Promise<PlayerValidationResult> {
+  async validatePlayerId(_game: string, playerId: string): Promise<PlayerValidationResult> {
     if (!this.isConfigured()) {
       return {
         valid: false,
@@ -71,18 +71,29 @@ export class MooGoldTopupProvider implements ITopupProvider {
       };
     }
 
+    const rawProductCode = (payload.packageCode || '').trim();
+    if (!rawProductCode) {
+      return {
+        success: false,
+        provider: this.name,
+        transactionId: '',
+        status: 'failed',
+        message: `Code produit MooGold (product-id) non configuré pour le forfait "${payload.package}". Renseignez l'ID fournisseur dans Admin > Jeux.`,
+      };
+    }
+
     try {
       const path = 'order/create_order';
-      const productId = payload.packageCode || payload.package;
       const serverOrZone = payload.zoneId || payload.server;
+      const safeQty = Math.max(1, Math.min(10, Number(payload.quantity) || 1));
 
       const requestBody: Record<string, unknown> = {
         path,
         partnerOrderId: payload.orderId,
         data: {
-          category: 1,
-          'product-id': /^\d+$/.test(productId) ? parseInt(productId, 10) : productId,
-          quantity: 1,
+          category: payload.category || 1,
+          'product-id': /^\d+$/.test(rawProductCode) ? parseInt(rawProductCode, 10) : rawProductCode,
+          quantity: safeQty,
           'User ID': payload.playerId,
           ...(serverOrZone ? { Server: serverOrZone } : {}),
         },
@@ -167,12 +178,23 @@ export class MooGoldTopupProvider implements ITopupProvider {
         body: JSON.stringify(requestBody),
       });
 
+      if (response.status === 403 || response.status === 433) {
+        return {
+          provider: this.name,
+          balance: 0,
+          currency: 'USD',
+          isLive: false,
+          error: 'IP non autorisée par MooGold (403/433 — Whitelist requise).',
+        };
+      }
+
       if (!response.ok) {
         return {
           provider: this.name,
           balance: 0,
           currency: 'USD',
           isLive: false,
+          error: `Erreur HTTP ${response.status} lors du contact MooGold.`,
         };
       }
 
@@ -191,6 +213,7 @@ export class MooGoldTopupProvider implements ITopupProvider {
         balance: 0,
         currency: 'USD',
         isLive: false,
+        error: 'Connexion impossible au serveur MooGold.',
       };
     }
   }

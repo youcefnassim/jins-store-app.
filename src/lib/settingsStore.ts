@@ -2,9 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import { getSupabaseAdmin } from './supabase/server';
 
+const IS_READONLY_RUNTIME = Boolean(process.env.VERCEL);
 const SETTINGS_FILE_PATH = path.join(process.cwd(), 'data', 'site_settings.json');
+const memoryCache: Record<string, unknown> = {};
 
-function ensureSettingsFile(): Record<string, any> {
+function ensureSettingsFile(): Record<string, unknown> {
+  if (IS_READONLY_RUNTIME) {
+    return memoryCache;
+  }
   try {
     const dir = path.dirname(SETTINGS_FILE_PATH);
     if (!fs.existsSync(dir)) {
@@ -15,10 +20,10 @@ function ensureSettingsFile(): Record<string, any> {
       return {};
     }
     const raw = fs.readFileSync(SETTINGS_FILE_PATH, 'utf-8');
-    return JSON.parse(raw) || {};
+    return (JSON.parse(raw) as Record<string, unknown>) || {};
   } catch (e) {
-    console.error('Error reading settings file:', e);
-    return {};
+    console.warn('Settings local file unavailable, using in-memory cache:', e);
+    return memoryCache;
   }
 }
 
@@ -27,17 +32,22 @@ export function readLocalSetting<T>(key: string, defaultValue: T): T {
   return all[key] !== undefined ? (all[key] as T) : defaultValue;
 }
 
-export function writeLocalSetting(key: string, value: any): void {
+export function writeLocalSetting(key: string, value: unknown): void {
+  memoryCache[key] = value;
+  if (IS_READONLY_RUNTIME) return;
   try {
     const all = ensureSettingsFile();
     all[key] = value;
     fs.writeFileSync(SETTINGS_FILE_PATH, JSON.stringify(all, null, 2), 'utf-8');
   } catch (e) {
-    console.error('Error writing settings file:', e);
+    console.warn('Unable to write local settings file:', e);
   }
 }
 
-export async function getSiteSettingWithStatus<T>(key: string, defaultValue: T): Promise<{ value: T; tableMissing?: boolean }> {
+export async function getSiteSettingWithStatus<T>(
+  key: string,
+  defaultValue: T
+): Promise<{ value: T; tableMissing?: boolean }> {
   try {
     const admin = getSupabaseAdmin();
     const { data, error } = await admin
@@ -47,22 +57,29 @@ export async function getSiteSettingWithStatus<T>(key: string, defaultValue: T):
       .maybeSingle();
 
     if (error) {
-      const isMissing = error.code === 'PGRST205' || error.message?.includes('does not exist');
+      const isMissing =
+        error.code === 'PGRST205' ||
+        error.code === '42P01' ||
+        error.message?.includes('does not exist');
       return { value: readLocalSetting<T>(key, defaultValue), tableMissing: isMissing };
     }
 
     if (data?.value !== undefined && data?.value !== null) {
       if (typeof data.value === 'string') {
         try {
-          return { value: JSON.parse(data.value) as T };
+          const parsed = JSON.parse(data.value) as T;
+          writeLocalSetting(key, parsed);
+          return { value: parsed };
         } catch {
           return { value: data.value as unknown as T };
         }
       }
+      writeLocalSetting(key, data.value);
       return { value: data.value as T };
     }
-  } catch (err: any) {
-    const isMissing = err?.code === 'PGRST205';
+  } catch (err: unknown) {
+    const e = err as { code?: string };
+    const isMissing = e?.code === 'PGRST205' || e?.code === '42P01';
     return { value: readLocalSetting<T>(key, defaultValue), tableMissing: isMissing };
   }
 
@@ -74,11 +91,14 @@ export async function getSiteSetting<T>(key: string, defaultValue: T): Promise<T
   return res.value;
 }
 
-export async function saveSiteSetting(key: string, value: any): Promise<{ success: boolean; error?: string; code?: string }> {
-  // 1. Always save to local persistent file
+export async function saveSiteSetting(
+  key: string,
+  value: unknown
+): Promise<{ success: boolean; error?: string; code?: string }> {
+  // 1. Update local/in-memory cache
   writeLocalSetting(key, value);
 
-  // 2. Try to save to Supabase site_settings
+  // 2. Persist to Supabase site_settings
   try {
     const admin = getSupabaseAdmin();
     const { error } = await admin.from('site_settings').upsert({
@@ -88,12 +108,15 @@ export async function saveSiteSetting(key: string, value: any): Promise<{ succes
     });
 
     if (error) {
-      console.warn(`[site_settings] Note: Supabase write for key "${key}" (${error.code}: ${error.message}). Local storage active.`);
+      console.warn(
+        `[site_settings] Supabase write failed for "${key}" (${error.code}: ${error.message}).`
+      );
       return { success: false, error: error.message, code: error.code };
     }
     return { success: true };
-  } catch (e: any) {
-    console.warn(`[site_settings] Supabase write skipped, stored in local storage:`, e?.message || e);
-    return { success: false, error: e?.message || String(e), code: e?.code };
+  } catch (err: unknown) {
+    const e = err as { message?: string; code?: string };
+    console.warn(`[site_settings] Supabase write error:`, e?.message || err);
+    return { success: false, error: e?.message || String(err), code: e?.code };
   }
 }

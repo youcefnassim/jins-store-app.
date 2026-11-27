@@ -7,22 +7,25 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { calculateFlexyTotal, DEFAULT_PAYMENT_SETTINGS } from "@/lib/payment-settings";
 
 const QUICK_PRESETS = [190, 350, 500, 700, 1000, 1500, 2000, 3000, 5000];
 
 export function FlexyCalculator() {
   const [mode, setMode] = useState<"forward" | "reverse">("forward"); // forward: base -> flexy, reverse: flexy -> base
   const [basePrice, setBasePrice] = useState<number | string>(1000);
-  const [feePercent, setFeePercent] = useState<number>(20);
+  const [feePercent, setFeePercent] = useState<number>(DEFAULT_PAYMENT_SETTINGS.flexy.feePercent);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [flexyPhone, setFlexyPhone] = useState<string>("0550000000");
+  const [flexyPhone, setFlexyPhone] = useState<string>(DEFAULT_PAYMENT_SETTINGS.flexy.phone);
   const [isSavingPhone, setIsSavingPhone] = useState(false);
 
   useEffect(() => {
-    fetch('/api/settings/flexy')
+    fetch('/api/settings/payments')
       .then(res => res.json())
       .then(data => {
-        if (data.flexyPhone) setFlexyPhone(data.flexyPhone);
+        const s = data?.settings || data;
+        if (s?.flexy?.phone) setFlexyPhone(s.flexy.phone);
+        if (typeof s?.flexy?.feePercent === 'number') setFeePercent(s.flexy.feePercent);
       })
       .catch(() => {});
   }, []);
@@ -54,9 +57,10 @@ export function FlexyCalculator() {
 
   const numericValue = typeof basePrice === "number" ? basePrice : parseFloat(basePrice) || 0;
 
-  // Forward calculations (Base -> Total with +20%)
-  const feeAmountForward = Math.round(numericValue * (feePercent / 100));
-  const totalFlexyForward = Math.round(numericValue * (1 + feePercent / 100));
+  // Forward calculations (Base -> Total with fee + anti-Maktivi +10 DA)
+  const forwardCalc = calculateFlexyTotal(numericValue, feePercent);
+  const feeAmountForward = forwardCalc.totalFee;
+  const totalFlexyForward = forwardCalc.finalTotal;
 
   // Reverse calculations (Received Flexy -> Original value)
   const totalFlexyReverse = numericValue;

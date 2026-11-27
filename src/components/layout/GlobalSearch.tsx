@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Search, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/routing";
 import { motion, AnimatePresence } from "framer-motion";
 
 // Fake list of games for search (should ideally come from DB or config)
@@ -20,15 +20,21 @@ export function GlobalSearch() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const closeSearch = () => {
+    setIsOpen(false);
+    setQuery("");
+  };
+
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 100);
+      const timer = setTimeout(() => inputRef.current?.focus(), 100);
       document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "unset";
-      setQuery("");
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = "unset";
+      };
     }
-    return () => { document.body.style.overflow = "unset"; };
+    document.body.style.overflow = "unset";
   }, [isOpen]);
 
   const filteredGames = query.length > 0 
@@ -53,7 +59,7 @@ export function GlobalSearch() {
               animate={{ opacity: 1 }} 
               exit={{ opacity: 0 }} 
               className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-              onClick={() => setIsOpen(false)}
+              onClick={closeSearch}
             />
             
             <motion.div 
@@ -73,7 +79,7 @@ export function GlobalSearch() {
                   onChange={(e) => setQuery(e.target.value)}
                 />
                 <button 
-                  onClick={() => setIsOpen(false)}
+                  onClick={closeSearch}
                   className="p-2 hover:bg-slate-100 dark:hover:bg-white/10 rounded-full transition-colors text-muted-foreground"
                 >
                   <X className="w-5 h-5" />
@@ -87,7 +93,7 @@ export function GlobalSearch() {
                       <button
                         key={game.id}
                         onClick={() => {
-                          setIsOpen(false);
+                          closeSearch();
                           router.push(`/recharge?game=${game.id}`);
                         }}
                         className="w-full flex items-center justify-between p-4 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors text-left"
@@ -98,7 +104,7 @@ export function GlobalSearch() {
                     ))
                   ) : (
                     <div className="p-8 text-center text-muted-foreground">
-                      Aucun jeu trouvé pour "{query}"
+                      Aucun jeu trouvé pour &quot;{query}&quot;
                     </div>
                   )}
                 </div>

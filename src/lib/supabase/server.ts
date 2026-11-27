@@ -1,6 +1,8 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
+
+let warnedMissingServiceKey = false;
 
 function requirePublicEnv() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,6 +27,10 @@ export function getSupabaseAdmin(): SupabaseClient {
   const { url, anonKey } = requirePublicEnv();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) {
+    if (!warnedMissingServiceKey) {
+      warnedMissingServiceKey = true;
+      console.warn('[Supabase] SUPABASE_SERVICE_ROLE_KEY is missing — admin operations fall back to anon key and may fail under strict RLS.');
+    }
     return createClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
@@ -49,17 +55,43 @@ export const ADMIN_SESSION_COOKIE = 'sb-admin-session';
 
 export const REFRESH_COOKIE = 'sb-refresh-token';
 
-/** Verify HMAC-signed admin session token */
-export function verifyAdminToken(token: string, email: string): boolean {
-  const secret = process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_MASTER_PASSWORD || 'JinStore2026!';
-  const expected = createHmac('sha256', secret).update(email.toLowerCase()).digest('hex');
-  return token === expected;
+function safeCompareStrings(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
 }
 
-/** Create a signed admin session token */
-export function createAdminToken(email: string): string {
-  const secret = process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_MASTER_PASSWORD || 'JinStore2026!';
-  return createHmac('sha256', secret).update(email.toLowerCase()).digest('hex');
+function getAdminSigningSecret(): string {
+  return process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_MASTER_PASSWORD || 'JinStore2026!';
+}
+
+/** Verify HMAC-signed admin session token with expiry check (supports `<exp>.<hmac>` and legacy `<hmac>`) */
+export function verifyAdminToken(token: string, email: string): boolean {
+  const secret = getAdminSigningSecret();
+  const cleanEmail = email.toLowerCase();
+
+  const dotIdx = token.indexOf('.');
+  if (dotIdx !== -1) {
+    const expStr = token.slice(0, dotIdx);
+    const sig = token.slice(dotIdx + 1);
+    const exp = Number(expStr);
+    if (!Number.isFinite(exp) || Date.now() > exp) return false;
+    const expected = createHmac('sha256', secret).update(`${cleanEmail}:${expStr}`).digest('hex');
+    return safeCompareStrings(sig, expected);
+  }
+
+  const expectedLegacy = createHmac('sha256', secret).update(cleanEmail).digest('hex');
+  return safeCompareStrings(token, expectedLegacy);
+}
+
+/** Create a time-bounded HMAC-signed admin session token (7 days TTL) */
+export function createAdminToken(email: string, ttlSeconds = 60 * 60 * 24 * 7): string {
+  const secret = getAdminSigningSecret();
+  const cleanEmail = email.toLowerCase();
+  const expiresAt = String(Date.now() + ttlSeconds * 1000);
+  const sig = createHmac('sha256', secret).update(`${cleanEmail}:${expiresAt}`).digest('hex');
+  return `${expiresAt}.${sig}`;
 }
 
 export function authCookieOptions(maxAgeSeconds = 60 * 60 * 24 * 7) {

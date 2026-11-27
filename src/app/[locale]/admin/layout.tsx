@@ -26,7 +26,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setSidebarOpen(false);
+      const id = requestAnimationFrame(() => setSidebarOpen(false));
+      return () => cancelAnimationFrame(id);
     }
   }, [pathname]);
 

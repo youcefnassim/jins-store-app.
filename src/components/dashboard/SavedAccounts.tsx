@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Gamepad2, Trash2, Plus, Loader2, Zap, ArrowRight, User } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 
 interface SavedAccount {
   id: string;
@@ -51,7 +51,21 @@ export function SavedAccounts({ userId }: { userId: string }) {
   };
 
   useEffect(() => {
-    fetchAccounts();
+    let cancelled = false;
+    fetch('/api/user/saved-accounts')
+      .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+      .then(({ ok, data }) => {
+        if (!cancelled && ok && Array.isArray(data.accounts)) {
+          setAccounts(data.accounts);
+        }
+      })
+      .catch((err: unknown) => {
+        console.error("Error fetching accounts:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [userId]);
 
   const handleAddAccount = async (e: React.FormEvent) => {
@@ -81,8 +95,8 @@ export function SavedAccounts({ userId }: { userId: string }) {
       setNewPlayerId("");
       setNewPlayerName("");
       fetchAccounts();
-    } catch (err: any) {
-      toast.error(err.message || "Échec de l'enregistrement");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Échec de l'enregistrement");
     } finally {
       setAdding(false);
     }
@@ -99,8 +113,8 @@ export function SavedAccounts({ userId }: { userId: string }) {
 
       setAccounts(prev => prev.filter(a => a.id !== id));
       toast.success("Compte supprimé");
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de la suppression");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression");
     } finally {
       setDeleting(null);
     }

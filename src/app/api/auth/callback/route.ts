@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AUTH_COOKIE, authCookieOptions, getSupabaseAdmin, getSupabaseAnon } from '@/lib/supabase/server';
+import { AUTH_COOKIE, REFRESH_COOKIE, authCookieOptions, getSupabaseAdmin, getSupabaseAnon } from '@/lib/supabase/server';
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
   const next = searchParams.get('next') || '/dashboard';
 
-  // Fallback to origin + next path
-  const safeNext = next.startsWith('/') ? next : '/dashboard';
+  // Fallback to origin + next path (prevent protocol-relative //evil.com open redirect)
+  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
   const redirectUrl = new URL(safeNext, origin);
 
   if (code) {
@@ -43,6 +43,9 @@ export async function GET(request: NextRequest) {
 
       const response = NextResponse.redirect(redirectUrl);
       response.cookies.set(AUTH_COOKIE, data.session.access_token, authCookieOptions());
+      if (data.session.refresh_token) {
+        response.cookies.set(REFRESH_COOKIE, data.session.refresh_token, authCookieOptions(60 * 60 * 24 * 30));
+      }
       return response;
     } else {
       console.error('OAuth token exchange error:', error);

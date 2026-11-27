@@ -114,7 +114,7 @@ export function ReviewCarousel() {
                   </div>
                   
                   <p className="text-white/90 text-lg mb-6 line-clamp-3 relative z-10">
-                    "{review.comment}"
+                    &quot;{review.comment}&quot;
                   </p>
                   
                   <div className="flex items-center gap-4 border-t border-white/5 pt-4">

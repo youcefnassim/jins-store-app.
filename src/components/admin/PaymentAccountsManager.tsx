@@ -20,7 +20,13 @@ DROP POLICY IF EXISTS "Allow read site_settings" ON public.site_settings;
 CREATE POLICY "Allow read site_settings" ON public.site_settings FOR SELECT USING (true);
 
 DROP POLICY IF EXISTS "Allow write site_settings" ON public.site_settings;
-CREATE POLICY "Allow write site_settings" ON public.site_settings FOR ALL USING (true);
+DROP POLICY IF EXISTS "Service role manage site_settings" ON public.site_settings;
+CREATE POLICY "Service role manage site_settings"
+  ON public.site_settings
+  FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
 `;
 
 export function PaymentAccountsManager() {

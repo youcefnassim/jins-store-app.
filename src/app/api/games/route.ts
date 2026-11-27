@@ -36,7 +36,7 @@ export async function GET() {
         image_url: resolvedImageUrl,
         category: game.category || 'Jeux',
         sort_order: game.sort_order || 0,
-        packages: (game.packages || []).sort((a: any, b: any) => (a.price || 0) - (b.price || 0))
+        packages: (game.packages || []).sort((a: { price?: number }, b: { price?: number }) => (a.price || 0) - (b.price || 0))
       };
     }).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
 

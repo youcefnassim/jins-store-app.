@@ -30,7 +30,7 @@ export default function AdminPromosPage() {
       const res = await fetch("/api/admin/promo");
       const data = await res.json();
       if (res.ok) setPromos(data.promos);
-    } catch (err) {
+    } catch {
       toast.error("Erreur lors du chargement des codes promo");
     } finally {
       setLoading(false);
@@ -38,7 +38,19 @@ export default function AdminPromosPage() {
   };
 
   useEffect(() => {
-    fetchPromos();
+    let cancelled = false;
+    fetch("/api/admin/promo")
+      .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+      .then(({ ok, data }) => {
+        if (!cancelled && ok) setPromos(data.promos);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Erreur lors du chargement des codes promo");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, []);
 
   const copyCode = (code: string) => {

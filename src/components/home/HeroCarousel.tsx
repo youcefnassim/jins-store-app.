@@ -5,40 +5,49 @@ import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
 
-const DEFAULT_BANNERS = [
+interface BannerItem {
+  id: string;
+  title: string;
+  image?: string;
+  image_url?: string;
+  link?: string;
+  link_url?: string;
+}
+
+const DEFAULT_BANNERS: BannerItem[] = [
   {
     id: "default-mlbb",
     title: "Mobile Legends: Bang Bang",
-    image_url: "/images/games/mlbb.jpg",
-    link_url: "/recharge?game=mobile-legends",
+    image: "/images/games/mlbb.jpg",
+    link: "/recharge?game=mobile-legends",
   },
   {
     id: "default-ff",
     title: "Free Fire",
-    image_url: "/images/games/free-fire.png",
-    link_url: "/games/free-fire",
+    image: "/images/games/free-fire.png",
+    link: "/games/free-fire",
   },
   {
     id: "default-pubg",
     title: "PUBG Mobile",
-    image_url: "/images/games/pubg-mobile.png",
-    link_url: "/games/pubg-mobile",
+    image: "/images/games/pubg-mobile.png",
+    link: "/games/pubg-mobile",
   },
 ];
 
 export function HeroCarousel() {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [activeBanners, setActiveBanners] = useState<any[]>(DEFAULT_BANNERS);
+  const [activeBanners, setActiveBanners] = useState<BannerItem[]>(DEFAULT_BANNERS);
 
   useEffect(() => {
     const fetchBanners = async () => {
       try {
         const res = await fetch('/api/banners');
         const data = await res.json();
-        if (data.banners && data.banners.length > 0) {
+        if (Array.isArray(data.banners) && data.banners.length > 0) {
           setActiveBanners(data.banners);
         }
-      } catch (e) {
+      } catch {
         // Fallback already in place
       }
     };
@@ -116,7 +125,7 @@ export function HeroCarousel() {
             whileDrag={{ cursor: "grabbing" }}
           >
             <Link 
-              href={isActive ? banner.link : '#'} 
+              href={isActive ? (banner.link || banner.link_url || "/") : "#"} 
               className="block w-full h-full bg-[#0a0c14] rounded-2xl md:rounded-3xl"
               onClick={(e) => {
                 if (!isActive) {
@@ -126,8 +135,8 @@ export function HeroCarousel() {
             >
               {/* Image */}
               <img 
-                src={banner.image} 
-                alt={banner.title}
+                src={banner.image || banner.image_url || "/images/games/mlbb.jpg"} 
+                alt={banner.title || "Jin's Store"}
                 className="w-full h-full object-cover md:object-fill rounded-2xl md:rounded-3xl"
               />
               

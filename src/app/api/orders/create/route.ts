@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getRequestUser, getSupabaseAdmin, resolveAdminUuid } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { sendDiscordOrderNotification } from '@/lib/discord/webhook';
+import { getSiteSetting } from '@/lib/settingsStore';
+import {
+  calculateFlexyTotal,
+  DEFAULT_PAYMENT_SETTINGS,
+  isFlexyMethod,
+  PaymentAccountsSettings,
+} from '@/lib/payment-settings';
 
 const ALLOWED_RECEIPT_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -84,36 +91,51 @@ export async function POST(request: NextRequest) {
 
     if (packageId.startsWith('cart-')) {
       const cartItemsRaw = formData.get('cartItems') as string | null;
-      let calculatedPrice = 0;
-      if (cartItemsRaw) {
-        try {
-          const cartItems = JSON.parse(cartItemsRaw) as Array<{ packageId: string; quantity: number }>;
-          if (Array.isArray(cartItems) && cartItems.length > 0) {
-            const pkgIds = cartItems.map(c => c.packageId).filter(Boolean);
-            const { data: dbPkgs } = await admin
-              .from('game_packages')
-              .select('id, price, active')
-              .in('id', pkgIds);
+      if (!cartItemsRaw) {
+        return NextResponse.json({ error: 'Détails du panier manquants' }, { status: 400 });
+      }
 
-            if (dbPkgs && dbPkgs.length > 0) {
-              const priceMap = new Map(dbPkgs.map(p => [p.id, Number(p.price) || 0]));
-              for (const item of cartItems) {
-                const itemPrice = priceMap.get(item.packageId) ?? 0;
-                calculatedPrice += itemPrice * Math.max(1, Math.min(99, Number(item.quantity) || 1));
-              }
-            }
-          }
-        } catch (e) {
-          console.warn('Failed to parse cartItems in order create:', e);
+      let cartItems: Array<{ packageId: string; quantity: number }> = [];
+      try {
+        const parsed = JSON.parse(cartItemsRaw);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          return NextResponse.json({ error: 'Panier vide ou invalide' }, { status: 400 });
         }
+        cartItems = parsed;
+      } catch {
+        return NextResponse.json({ error: 'Format du panier invalide' }, { status: 400 });
       }
 
-      if (calculatedPrice > 0) {
-        price = calculatedPrice;
-      } else {
-        const rawPrice = Number(formData.get('price'));
-        price = Math.max(0, isNaN(rawPrice) ? 0 : rawPrice);
+      const pkgIds = Array.from(new Set(cartItems.map((c) => c.packageId).filter(Boolean)));
+      if (pkgIds.length === 0) {
+        return NextResponse.json({ error: 'Aucun forfait valide dans le panier' }, { status: 400 });
       }
+
+      const { data: dbPkgs, error: cartPkgError } = await admin
+        .from('game_packages')
+        .select('id, price, active')
+        .in('id', pkgIds);
+
+      if (cartPkgError || !dbPkgs || dbPkgs.length === 0) {
+        return NextResponse.json({ error: 'Forfaits du panier introuvables' }, { status: 400 });
+      }
+
+      const pkgMap = new Map(dbPkgs.map((p) => [p.id, p]));
+      let calculatedPrice = 0;
+      for (const item of cartItems) {
+        const dbPkg = pkgMap.get(item.packageId);
+        if (!dbPkg || dbPkg.active === false) {
+          return NextResponse.json({ error: 'Un ou plusieurs forfaits du panier sont indisponibles' }, { status: 400 });
+        }
+        const qty = Math.max(1, Math.min(99, Number(item.quantity) || 1));
+        calculatedPrice += (Number(dbPkg.price) || 0) * qty;
+      }
+
+      if (calculatedPrice <= 0) {
+        return NextResponse.json({ error: 'Montant du panier invalide' }, { status: 400 });
+      }
+
+      price = calculatedPrice;
       packageTitle = packageName || 'Panier Multi-articles';
     } else {
       const { data: pkg, error: pkgError } = await admin
@@ -165,7 +187,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Award points based on the net order value before Flexy telecom surcharges
     const pointsToAward = Math.floor(price * 0.1);
+
+    // 5b. Apply live Flexy fee & anti-Maktivi offset on server when Flexy is chosen
+    if (isFlexyMethod(paymentMethod, paymentMethod)) {
+      const paySettings = await getSiteSetting<PaymentAccountsSettings>(
+        'payment_accounts',
+        DEFAULT_PAYMENT_SETTINGS
+      );
+      const feePercent = Number(paySettings?.flexy?.feePercent ?? DEFAULT_PAYMENT_SETTINGS.flexy.feePercent);
+      price = calculateFlexyTotal(price, feePercent).finalTotal;
+    }
     const timestamp = Date.now();
     const fileName = `${userId}/${timestamp}.${fileExtension}`;
 

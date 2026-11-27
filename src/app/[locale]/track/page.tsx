@@ -6,7 +6,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, Loader2, Package as PackageIcon, AlertCircle, CheckCircle2, Clock } from "lucide-react";
-import Link from "next/link";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
@@ -30,19 +29,37 @@ type SupabaseOrder = {
 function TrackOrderContent() {
   const t = useTranslations("TrackOrder");
   const searchParams = useSearchParams();
-  const [orderId, setOrderId] = useState("");
-  const [loading, setLoading] = useState(false);
+  const initialUrlId = searchParams.get("id") || "";
+  const [orderId, setOrderId] = useState(initialUrlId);
+  const [loading, setLoading] = useState(Boolean(initialUrlId.trim()));
   const [order, setOrder] = useState<SupabaseOrder | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const id = searchParams.get("id");
-    if (id) {
-      setOrderId(id);
-      handleSearch(id);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+    if (!id?.trim()) return;
+    let cancelled = false;
+    fetch(`/api/orders/track?id=${encodeURIComponent(id.trim())}`)
+      .then(async (res) => ({ ok: res.ok, payload: await res.json() }))
+      .then(({ ok, payload }) => {
+        if (cancelled) return;
+        setOrderId(id);
+        if (!ok || !payload.order) {
+          setOrder(null);
+          setError(t("error_not_found"));
+        } else {
+          setError("");
+          setOrder(payload.order as SupabaseOrder);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setError(t("error_generic"));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [searchParams, t]);
 
   const handleSearch = async (idToSearch: string = orderId) => {
     if (!idToSearch.trim()) return;
@@ -202,9 +219,9 @@ function TrackOrderContent() {
                       {t("rejected_desc")}
                     </p>
                     <Button asChild className="bg-[#25D366] hover:bg-[#25D366]/90 text-white border-none">
-                      <Link href={`https://wa.me/${siteConfig.supportWhatsApp.replace("+", "")}`} target="_blank">
+                      <a href={`https://wa.me/${siteConfig.supportWhatsApp.replace("+", "")}`} target="_blank" rel="noopener noreferrer">
                         {t("contact_support")}
-                      </Link>
+                      </a>
                     </Button>
                   </div>
                 ) : (

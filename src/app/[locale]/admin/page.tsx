@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/routing";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -12,7 +12,7 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#050810] text-slate-400">
-      Chargement de l'administration...
+      Chargement de l&apos;administration...
     </div>
   );
 }

@@ -31,13 +31,65 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Cette commande a déjà été complétée et livrée' }, { status: 400 });
     }
 
+    if (order.game === 'Cart Multiple Items') {
+      return NextResponse.json(
+        { error: 'Les commandes panier multi-articles doivent être traitées manuellement.' },
+        { status: 400 }
+      );
+    }
+
+    // Extract quantity and base label from strings like "86 Diamants (x2)"
+    const rawPkg = String(order.package || '').trim();
+    const qtyMatch = rawPkg.match(/\(x(\d+)\)$/i);
+    const quantity = qtyMatch ? Math.max(1, Math.min(10, parseInt(qtyMatch[1], 10))) : 1;
+    const baseLabel = rawPkg.replace(/\s*\(x\d+\)$/i, '').trim();
+
+    let resolvedPackageCode: string | undefined = order.package_code || undefined;
+    let resolvedCategory: number | undefined;
+    let resolvedGameSlug: string | undefined;
+
+    // Resolve game slug and package provider_code from Supabase catalog
+    const { data: gamesList } = await admin
+      .from('games')
+      .select('id, name, slug, packages:game_packages(id, label, provider_code, provider_category)');
+
+    if (Array.isArray(gamesList)) {
+      const targetGame = String(order.game || '').toLowerCase().trim();
+      const matchedGame = gamesList.find(
+        (g) =>
+          g.slug?.toLowerCase() === targetGame ||
+          g.name?.toLowerCase() === targetGame
+      );
+
+      if (matchedGame) {
+        resolvedGameSlug = matchedGame.slug;
+        const pkgs = Array.isArray(matchedGame.packages) ? matchedGame.packages : [];
+        const matchedPkg =
+          (order.package_id && pkgs.find((p) => p.id === order.package_id)) ||
+          pkgs.find((p) => String(p.label || '').toLowerCase().trim() === baseLabel.toLowerCase());
+
+        if (matchedPkg) {
+          if (!resolvedPackageCode && matchedPkg.provider_code) {
+            resolvedPackageCode = String(matchedPkg.provider_code);
+          }
+          if (typeof matchedPkg.provider_category === 'number') {
+            resolvedCategory = matchedPkg.provider_category;
+          }
+        }
+      }
+    }
+
     const provider = getActiveTopupProvider();
 
     // Execute the direct recharge via provider
     const topupResult = await provider.executeTopup({
       orderId: order.id,
       game: order.game,
-      package: order.package,
+      gameSlug: resolvedGameSlug,
+      package: baseLabel,
+      packageCode: resolvedPackageCode,
+      category: resolvedCategory,
+      quantity,
       playerId: order.player_id,
       zoneId: zoneId || order.zone_id || undefined,
       amount: parseFloat(order.price) || 0,
@@ -79,6 +131,7 @@ export async function POST(request: NextRequest) {
         method: 'AUTO_TOPUP_API',
         provider: topupResult.provider,
         transactionId: topupResult.transactionId,
+        packageCode: resolvedPackageCode || null,
         game: order.game,
         player_id: order.player_id,
         price: order.price,

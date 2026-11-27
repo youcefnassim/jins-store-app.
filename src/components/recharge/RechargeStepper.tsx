@@ -56,14 +56,26 @@ export function RechargeStepper() {
 
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [packagesUnlocked, setPackagesUnlocked] = useState(false);
+  const [packagesUnlocked, setPackagesUnlocked] = useState(() =>
+    Boolean(searchParams.get("package") || searchParams.get("playerId"))
+  );
+  const [chargilyMode, setChargilyMode] = useState<'test' | 'live'>('test');
+
+  useEffect(() => {
+    fetch('/api/settings/payments')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.chargilyMode === 'live') setChargilyMode('live');
+      })
+      .catch(() => {});
+  }, []);
   
-  const [orderData, setOrderData] = useState<OrderData>({
-    playerId: "",
-    zoneId: "",
+  const [orderData, setOrderData] = useState<OrderData>(() => ({
+    playerId: searchParams.get("playerId") || "",
+    zoneId: searchParams.get("zoneId") || "",
     phone: "",
     quantity: 1,
-  });
+  }));
 
   const { user } = useAuth();
 
@@ -72,9 +84,7 @@ export function RechargeStepper() {
     const packageId = searchParams.get("package");
     if (!packageId) return;
 
-    setPackagesUnlocked(true);
-
-    const gameSlug = searchParams.get("game") || "mobile-legends";
+    const gameSlugParam = searchParams.get("game") || "mobile-legends";
 
     const loadPackage = async () => {
       try {
@@ -83,12 +93,13 @@ export function RechargeStepper() {
         if (dbPkg) {
           const pkg: Package = {
             id: dbPkg.id,
-            gameId: gameSlug,
+            gameId: gameSlugParam,
             amount: dbPkg.label,
             price: dbPkg.price,
             currency: "DZD",
             active: true,
           };
+          setPackagesUnlocked(true);
           setOrderData(prev => ({ ...prev, package: pkg }));
         }
       } catch {
@@ -121,9 +132,6 @@ export function RechargeStepper() {
     }, 150);
   };
 
-  const isFlexySelected = orderData.paymentMethod?.id === 'flexy' || 
-    (orderData.paymentMethod?.name || '').toLowerCase().includes('flexy');
-
   const getBaseTotalPrice = () => {
     const unitPrice = parseInt(String(orderData.package?.price || 0).replace(/[^0-9]/g, '')) || 0;
     return unitPrice * (orderData.quantity || 1);
@@ -132,15 +140,6 @@ export function RechargeStepper() {
   const getDiscountedPrice = () => {
     const base = getBaseTotalPrice();
     return orderData.promoDiscount ? Math.round(base * (1 - orderData.promoDiscount / 100)) : base;
-  };
-
-  const getFinalTotalPrice = () => {
-    const discounted = getDiscountedPrice();
-    if (isFlexySelected) {
-      const baseWithFee = Math.round(discounted * 1.20);
-      return baseWithFee % 500 === 0 && baseWithFee >= 500 ? baseWithFee + 10 : baseWithFee;
-    }
-    return discounted;
   };
 
   const handleSubmit = async (file: File, transactionRef: string) => {
@@ -182,9 +181,10 @@ export function RechargeStepper() {
       
       toast.success("Commande transmise avec succès !");
       router.push(`/order/success?id=${data.orderId}`);
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : "Échec de l'envoi. Veuillez réessayer.";
       console.error(error);
-      toast.error(error.message || "Échec de l'envoi. Veuillez réessayer.");
+      toast.error(msg);
       setIsSubmitting(false);
     }
   };
@@ -229,9 +229,10 @@ export function RechargeStepper() {
 
       // Redirect to Chargily payment page
       window.location.href = data.checkout_url;
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : "Erreur lors de la création du paiement.";
       console.error(error);
-      toast.error(error.message || "Erreur lors de la création du paiement.");
+      toast.error(msg);
       setIsSubmitting(false);
     }
   };
@@ -275,7 +276,7 @@ export function RechargeStepper() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <span className="hidden sm:inline text-xs sm:text-sm font-semibold truncate block">
-                    {t(step.key as any)}
+                    {t(step.key as "step1_title" | "step2_title")}
                   </span>
                   <span className="sm:hidden text-[11px] font-bold leading-tight block truncate">
                     {step.id === 1
@@ -294,7 +295,7 @@ export function RechargeStepper() {
             <PlayerForm 
               data={orderData} 
               gameSlug={gameSlug}
-              onNext={(data) => {
+              onNext={(data, shouldScroll = true) => {
                 setOrderData(prev => ({ ...prev, ...data }));
                 const currentSlug = gameSlug;
                 const isMlbb = currentSlug === "mobile-legends" || currentSlug === "mlbb";
@@ -304,9 +305,11 @@ export function RechargeStepper() {
 
                 if (isFormComplete) {
                   setPackagesUnlocked(true);
-                  setTimeout(() => {
-                    document.getElementById("package-selector-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }, 150);
+                  if (shouldScroll) {
+                    setTimeout(() => {
+                      document.getElementById("package-selector-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }, 150);
+                  }
                 }
               }} 
             />
@@ -400,9 +403,11 @@ export function RechargeStepper() {
                     <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
                       Automatique
                     </span>
-                    <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full">
-                      Mode Test
-                    </span>
+                    {chargilyMode !== 'live' && (
+                      <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                        Mode Test
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs sm:text-sm text-white/70 mb-3 sm:mb-4 leading-relaxed break-words">
                     Paiement sécurisé par carte <strong className="text-white">CIB</strong> ou <strong className="text-white">EDAHABIA</strong>. Confirmation instantanée — aucun reçu requis.
@@ -416,7 +421,7 @@ export function RechargeStepper() {
                     {isSubmitting ? (
                       <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />Redirection...</>
                     ) : (
-                      <>⚡ Payer maintenant — {getFinalTotalPrice()} DZD</>
+                      <>⚡ Payer maintenant — {getDiscountedPrice()} DZD</>
                     )}
                   </Button>
                 </div>

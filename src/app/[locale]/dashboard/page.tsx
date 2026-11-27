@@ -15,11 +15,10 @@ import {
   RefreshCw,
   Search
 } from "lucide-react";
-import Link from "next/link";
+import { Link, useRouter } from "@/i18n/routing";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/lib/supabase/AuthContext";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SavedAccounts } from "@/components/dashboard/SavedAccounts";
 import { ProfileSettings } from "@/components/dashboard/ProfileSettings";
@@ -72,9 +71,26 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!loading && !user) {
       router.push("/auth/login");
-    } else if (user) {
-      fetchOrders();
+      return;
     }
+    if (!user) return;
+
+    let cancelled = false;
+    fetch('/api/user/orders')
+      .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+      .then(({ ok, data }) => {
+        if (!cancelled && ok && Array.isArray(data.orders)) {
+          setUserOrders(data.orders);
+          setIsAdminView(Boolean(data.isAdmin));
+        }
+      })
+      .catch((error) => {
+        console.error("Error fetching user orders:", error);
+      })
+      .finally(() => {
+        if (!cancelled) setOrdersLoading(false);
+      });
+    return () => { cancelled = true; };
   }, [user, loading, router]);
 
   const handleCopy = (text: string, id: string) => {

@@ -32,8 +32,8 @@ export function ProfileSettings() {
       setTimeout(() => {
         window.location.reload();
       }, 600);
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de la mise à jour");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la mise à jour");
     } finally {
       setLoading(false);
     }
@@ -49,7 +49,7 @@ export function ProfileSettings() {
             Informations du Profil
           </CardTitle>
           <CardDescription>
-            Gérez vos coordonnées et votre nom d'affichage public sur la boutique.
+            Gérez vos coordonnées et votre nom d&apos;affichage public sur la boutique.
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "@/i18n/routing";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, Globe, Check } from "lucide-react";
+import { syncLocaleToBrowser } from "@/lib/locale-dom";
 
 const languages = [
   { code: "fr", name: "Français", flag: "🇫🇷" },
@@ -24,20 +25,13 @@ export function LanguageSwitcher() {
     setIsOpen(false);
     if (newLocale === locale) return;
 
-    // 1. Explicitly set NEXT_LOCALE cookie for next-intl middleware
-    document.cookie = `NEXT_LOCALE=${newLocale}; path=/; max-age=31536000; SameSite=Lax`;
+    syncLocaleToBrowser(newLocale);
 
-    // 2. Update document direction dynamically for Arabic (RTL)
-    if (typeof document !== 'undefined') {
-      document.documentElement.dir = newLocale === 'ar' ? 'rtl' : 'ltr';
-      document.documentElement.lang = newLocale;
-    }
-
-    // 3. Preserve search parameters (e.g. ?game=mobile-legends&package=...)
+    // Preserve search parameters (e.g. ?game=mobile-legends&package=...)
     const searchParams = typeof window !== 'undefined' ? window.location.search : '';
     const fullPath = `${pathname}${searchParams}`;
 
-    // 4. Perform instant locale navigation
+    // Perform instant locale navigation
     router.replace(fullPath, { locale: newLocale });
   };
 

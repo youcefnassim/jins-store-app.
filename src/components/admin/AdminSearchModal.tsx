@@ -89,7 +89,7 @@ export function AdminSearchModal({ isOpen, onClose }: AdminSearchModalProps) {
               <div className="space-y-1">
                 {filteredLinks.length === 0 ? (
                   <div className="py-8 text-center text-sm text-slate-500">
-                    {t("no_results")} "{query}"
+                    {t("no_results")} &quot;{query}&quot;
                   </div>
                 ) : (
                   filteredLinks.map((item) => (

@@ -104,16 +104,16 @@ export function PackageSelector({
             active: true,
           }));
           setPackages(mapped);
-        } else {
+        } else if (slug === "mobile-legends") {
           const { api } = await import("@/lib/api");
           const res = await api.getPackages("mobile-legends");
           if (isMounted) setPackages(res);
+        } else {
+          setPackages([]);
         }
       } catch (err) {
         console.error("PackageSelector load error:", err);
-        const { api } = await import("@/lib/api");
-        const res = await api.getPackages("mobile-legends");
-        if (isMounted) setPackages(res);
+        setPackages([]);
       } finally {
         if (isMounted) setLoading(false);
       }

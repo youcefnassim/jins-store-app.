@@ -18,6 +18,7 @@ export async function GET(request: NextRequest) {
       balance: balanceInfo.balance,
       currency: balanceInfo.currency,
       isLive: balanceInfo.isLive,
+      error: balanceInfo.error,
     });
   } catch (err: unknown) {
     console.error('Topup status error:', err);

@@ -54,7 +54,7 @@ export async function logAdminAction(params: {
         created_at: item.created_at,
       },
     ]);
-  } catch (err) {
+  } catch {
     // Graceful fallback to console & memory buffer if table doesn't exist
     console.info(`[AUDIT LOG] ${params.adminEmail} | ${params.action} on ${params.targetType}:`, params.details);
   }
@@ -73,14 +73,25 @@ export async function getRecentAuditLogs(limit = 50): Promise<AuditLogItem[]> {
       return memoryLogs.slice(0, limit);
     }
 
-    return data.map((d: any) => ({
+    type RawAuditRow = {
+      id: string;
+      admin_id: string;
+      admin_email: string;
+      action: string;
+      target_type: string;
+      target_id?: string | null;
+      details?: Record<string, unknown> | string | null;
+      created_at: string;
+    };
+
+    return (data as RawAuditRow[]).map((d) => ({
       id: d.id,
       admin_id: d.admin_id,
       admin_email: d.admin_email,
       action: d.action,
       target_type: d.target_type,
-      target_id: d.target_id,
-      details: typeof d.details === 'string' ? (() => { try { return JSON.parse(d.details); } catch { return d.details; } })() : d.details,
+      target_id: d.target_id ?? undefined,
+      details: typeof d.details === 'string' ? (() => { try { return JSON.parse(d.details); } catch { return d.details; } })() : (d.details ?? undefined),
       created_at: d.created_at,
     }));
   } catch {

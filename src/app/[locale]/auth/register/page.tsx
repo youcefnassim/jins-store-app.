@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,14 +8,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Gamepad2, Mail, Lock, User, ArrowRight } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import { motion } from "framer-motion";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { supabase } from "@/lib/supabase/client";
 import { toast } from "sonner";
 
 export default function RegisterPage() {
-  const router = useRouter();
+  const locale = useLocale();
   const t = useTranslations("Auth");
   const [isLoading, setIsLoading] = useState(false);
   const [name, setName] = useState("");
@@ -38,11 +37,11 @@ export default function RegisterPage() {
       
       if (res.ok) {
         toast.success("Compte créé avec succès !");
-        window.location.href = "/en/dashboard";
+        window.location.href = `/${locale}/dashboard`;
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Registration Error:", error);
-      toast.error(error.message || "Erreur lors de la création du compte.");
+      toast.error(error instanceof Error ? error.message : "Erreur lors de la création du compte.");
     } finally {
       setIsLoading(false);
     }
@@ -51,8 +50,6 @@ export default function RegisterPage() {
   const handleOAuthLogin = async (provider: 'google') => {
     setIsLoading(true);
     try {
-      const match = typeof window !== 'undefined' ? window.location.pathname.match(/^\/(fr|ar|en)/) : null;
-      const locale = match ? match[1] : 'fr';
       const redirectTo = `${window.location.origin}/api/auth/callback?next=/${locale}/dashboard`;
 
       const { error } = await supabase.auth.signInWithOAuth({
@@ -63,9 +60,9 @@ export default function RegisterPage() {
       });
       
       if (error) throw error;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(`${provider} OAuth Error:`, error);
-      toast.error(error.message || `Erreur d'inscription avec ${provider}`);
+      toast.error(error instanceof Error ? error.message : `Erreur d'inscription avec ${provider}`);
       setIsLoading(false);
     }
   };

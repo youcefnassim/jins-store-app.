@@ -30,7 +30,7 @@ export async function sendDiscordOrderNotification(order: DiscordOrderNotificati
   if (!webhookUrl) return false;
 
   try {
-    const embed = {
+    const embed: Record<string, unknown> = {
       title: '🛒 Nouvelle Commande Reçue — Jin Store',
       color: 0x3b82f6, // Blue
       fields: [
@@ -48,7 +48,7 @@ export async function sendDiscordOrderNotification(order: DiscordOrderNotificati
 
     if (order.receiptUrl && order.receiptUrl.startsWith('http')) {
       // Add receipt as thumbnail or link
-      (embed as any).image = { url: order.receiptUrl };
+      embed.image = { url: order.receiptUrl };
     }
 
     await fetch(webhookUrl, {

@@ -3,11 +3,12 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
-  ShoppingBag, Users, CheckCircle2, Clock, XCircle,
+  ShoppingBag, Users, CheckCircle2, Clock,
   TrendingUp, DollarSign, Gamepad2, BarChart3, RefreshCw,
-  PieChart, AlertTriangle, Megaphone, Save, Check, Smartphone
+  PieChart, AlertTriangle, Megaphone, Save
 } from "lucide-react";
 import { toast } from "sonner";
+import { Link } from "@/i18n/routing";
 import { FlexyCalculator } from "@/components/admin/FlexyCalculator";
 import { PaymentAccountsManager } from "@/components/admin/PaymentAccountsManager";
 
@@ -68,21 +69,32 @@ export default function AdminDashboard() {
     }
   };
 
-  const fetchMarquee = async () => {
-    try {
-      const res = await fetch('/api/admin/marquee');
-      const data = await res.json();
-      if (data.items && data.items.length > 0) {
-        setMarqueeText(data.items[0].text);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   useEffect(() => {
-    fetchStats();
-    fetchMarquee();
+    let cancelled = false;
+    const loadInitial = async () => {
+      try {
+        const [statsRes, marqueeRes] = await Promise.all([
+          fetch('/api/admin/stats'),
+          fetch('/api/admin/marquee'),
+        ]);
+        const [statsData, marqueeData] = await Promise.all([
+          statsRes.json(),
+          marqueeRes.json().catch(() => ({})),
+        ]);
+        if (!cancelled) {
+          setStats(statsData);
+          if (marqueeData?.items?.length > 0) {
+            setMarqueeText(marqueeData.items[0].text);
+          }
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadInitial();
+    return () => { cancelled = true; };
   }, []);
 
   const handleSaveMarquee = async () => {
@@ -104,7 +116,7 @@ export default function AdminDashboard() {
       } else {
         toast.error("Erreur lors de la mise à jour");
       }
-    } catch (e) {
+    } catch {
       toast.error("Erreur réseau");
     } finally {
       setIsSavingMarquee(false);
@@ -142,7 +154,7 @@ export default function AdminDashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Tableau de Bord</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">Bienvenue dans votre panneau d'administration Jin's Store</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">Bienvenue dans votre panneau d&apos;administration Jin&apos;s Store</p>
         </div>
         <button
           onClick={fetchStats}
@@ -224,7 +236,7 @@ export default function AdminDashboard() {
                 <Megaphone className="w-4 h-4 text-amber-500" />
               </div>
               <div>
-                <h3 className="font-semibold text-slate-900 dark:text-white text-sm">Gestion de l'Annonce du Site (Top Marquee)</h3>
+                <h3 className="font-semibold text-slate-900 dark:text-white text-sm">Gestion de l&apos;Annonce du Site (Top Marquee)</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Ce message défile en direct tout en haut de la boutique</p>
               </div>
             </div>
@@ -434,21 +446,37 @@ export default function AdminDashboard() {
                 { label: "Gérer les utilisateurs", href: "/admin/users", color: "text-blue-500 dark:text-blue-400" },
                 { label: "Ajouter un code promo", href: "/admin/promos", color: "text-purple-500 dark:text-purple-400" },
                 { label: "Voir les logs", href: "/admin/logs", color: "text-slate-500 dark:text-slate-400" },
-              ].map((action) => (
-                <a
-                  key={action.label}
-                  href={action.href}
-                  className="relative bg-slate-50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 rounded-xl p-4 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all group"
-                >
-                  {action.badge ? (
-                    <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">
-                      {action.badge}
-                    </span>
-                  ) : null}
-                  <span className={`block text-lg mb-1 ${action.color}`}>→</span>
-                  {action.label}
-                </a>
-              ))}
+              ].map((action) =>
+                action.href.startsWith("#") ? (
+                  <a
+                    key={action.label}
+                    href={action.href}
+                    className="relative bg-slate-50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 rounded-xl p-4 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all group"
+                  >
+                    {action.badge ? (
+                      <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">
+                        {action.badge}
+                      </span>
+                    ) : null}
+                    <span className={`block text-lg mb-1 ${action.color}`}>→</span>
+                    {action.label}
+                  </a>
+                ) : (
+                  <Link
+                    key={action.label}
+                    href={action.href}
+                    className="relative bg-slate-50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 rounded-xl p-4 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all group"
+                  >
+                    {action.badge ? (
+                      <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">
+                        {action.badge}
+                      </span>
+                    ) : null}
+                    <span className={`block text-lg mb-1 ${action.color}`}>→</span>
+                    {action.label}
+                  </Link>
+                )
+              )}
             </div>
           </motion.div>
         </>

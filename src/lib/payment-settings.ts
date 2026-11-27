@@ -39,3 +39,35 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentAccountsSettings = {
   whatsapp: "+213550000000",
   defaultMarginPercent: 18,
 };
+
+export function isFlexyMethod(methodId?: string | null, methodName?: string | null): boolean {
+  const id = (methodId || "").toLowerCase();
+  const name = (methodName || "").toLowerCase();
+  return id === "flexy" || name.includes("flexy");
+}
+
+/**
+ * Computes the total Flexy amount including operator fee and anti-Maktivi (+10 DA on multiples of 500 DA).
+ */
+export function calculateFlexyTotal(
+  baseAmountDzd: number,
+  feePercent: number = DEFAULT_PAYMENT_SETTINGS.flexy.feePercent
+) {
+  const baseAmount = Math.max(0, Math.round(baseAmountDzd));
+  const safeFeePercent = Math.max(0, Math.min(100, Number(feePercent) || 0));
+  const baseFee = Math.round(baseAmount * (safeFeePercent / 100));
+  const rawTotal = baseAmount + baseFee;
+  const antiMaktiviExtra = rawTotal >= 500 && rawTotal % 500 === 0 ? 10 : 0;
+  const totalFee = baseFee + antiMaktiviExtra;
+  const finalTotal = rawTotal + antiMaktiviExtra;
+
+  return {
+    baseAmount,
+    feePercent: safeFeePercent,
+    baseFee,
+    rawTotal,
+    antiMaktiviExtra,
+    totalFee,
+    finalTotal,
+  };
+}

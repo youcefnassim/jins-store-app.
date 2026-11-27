@@ -1,13 +1,12 @@
 "use client";
 
-import { Gamepad2, Info, Plus, Trash2, Loader2, X, GripVertical, ListOrdered, Save, Coins, DollarSign, TrendingUp } from "lucide-react";
-import { Reorder, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { Gamepad2, Info, Plus, Trash2, Loader2, X, GripVertical, ListOrdered, Save, Coins, TrendingUp } from "lucide-react";
+import { Reorder } from "framer-motion";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 
 interface GamePackage {
@@ -15,6 +14,7 @@ interface GamePackage {
   label: string;
   price: number;
   cost_usd?: number;
+  provider_code?: string;
 }
 
 interface Game {
@@ -37,27 +37,8 @@ export default function AdminGamesPage() {
   // Currency Store & Rates (Saved in Supabase site_settings)
   const { rates, setRate } = useCurrencyStore();
   const [usdRate, setUsdRate] = useState(rates.USD || 242);
-  const [eurRate, setEurRate] = useState(rates.EUR || 260);
+  const [eurRate, setEurRate] = useState(rates.EUR || 275);
   const [isSavingRates, setIsSavingRates] = useState(false);
-
-  const fetchRates = async () => {
-    try {
-      const res = await fetch("/api/settings/currency");
-      const data = await res.json();
-      if (data.rates) {
-        if (data.rates.USD) {
-          setUsdRate(data.rates.USD);
-          setRate('USD', data.rates.USD);
-        }
-        if (data.rates.EUR) {
-          setEurRate(data.rates.EUR);
-          setRate('EUR', data.rates.EUR);
-        }
-      }
-    } catch (e) {
-      console.error("Failed to load currency rates:", e);
-    }
-  };
 
   const handleSaveRates = async () => {
     setIsSavingRates(true);
@@ -86,30 +67,65 @@ export default function AdminGamesPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [newGame, setNewGame] = useState({ name: "", slug: "", emoji: "", image_url: "", category: "Jeux", sort_order: 0 });
-  const [newPackages, setNewPackages] = useState<GamePackage[]>([{ label: "", price: 0, cost_usd: 0 }]);
+  const [newPackages, setNewPackages] = useState<GamePackage[]>([{ label: "", price: 0, cost_usd: 0, provider_code: "" }]);
 
-  const fetchGames = async () => {
+  const fetchGames = useCallback(async () => {
     try {
       const res = await fetch("/api/games");
       const data = await res.json();
       if (res.ok) {
         // Ensure they are sorted by sort_order
-        const sortedGames = data.games.sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0));
+        const sortedGames = (data.games as Game[]).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
         setGames(sortedGames);
       } else {
         throw new Error(data.error);
       }
-    } catch (err: any) {
+    } catch {
       toast.error("Erreur lors du chargement des jeux");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchGames();
-    fetchRates();
-  }, []);
+    let cancelled = false;
+    const loadInitial = async () => {
+      try {
+        const [gamesRes, ratesRes] = await Promise.all([
+          fetch("/api/games"),
+          fetch("/api/settings/currency"),
+        ]);
+        const [gamesData, ratesData] = await Promise.all([
+          gamesRes.json(),
+          ratesRes.json().catch(() => ({})),
+        ]);
+        if (!cancelled) {
+          if (gamesRes.ok && Array.isArray(gamesData.games)) {
+            const sortedGames = (gamesData.games as Game[]).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+            setGames(sortedGames);
+          } else {
+            toast.error("Erreur lors du chargement des jeux");
+          }
+          if (ratesData?.rates) {
+            if (ratesData.rates.USD) {
+              setUsdRate(ratesData.rates.USD);
+              setRate('USD', ratesData.rates.USD);
+            }
+            if (ratesData.rates.EUR) {
+              setEurRate(ratesData.rates.EUR);
+              setRate('EUR', ratesData.rates.EUR);
+            }
+          }
+        }
+      } catch {
+        if (!cancelled) toast.error("Erreur lors du chargement des jeux");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadInitial();
+    return () => { cancelled = true; };
+  }, [setRate]);
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`Voulez-vous vraiment supprimer le jeu ${name} ?`)) return;
@@ -123,14 +139,14 @@ export default function AdminGamesPage() {
       } else {
         throw new Error(data.error);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de la suppression.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression.");
     }
   };
 
-  const handleAddPackage = () => setNewPackages([...newPackages, { label: "", price: 0 }]);
+  const handleAddPackage = () => setNewPackages([...newPackages, { label: "", price: 0, cost_usd: 0, provider_code: "" }]);
   
-  const handlePackageChange = (index: number, field: keyof GamePackage, value: any) => {
+  const handlePackageChange = (index: number, field: keyof GamePackage, value: string | number) => {
     const pkgs = [...newPackages];
     pkgs[index] = { ...pkgs[index], [field]: value };
     setNewPackages(pkgs);
@@ -151,16 +167,20 @@ export default function AdminGamesPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        toast.success("Jeu ajouté avec succès !");
+        if (data.schemaMigrationNeeded) {
+          toast.warning("Jeu ajouté, mais exécutez supabase-migration-v3.sql dans Supabase pour sauvegarder Coût ($) et ID MooGold.");
+        } else {
+          toast.success("Jeu ajouté avec succès !");
+        }
         setIsAddOpen(false);
         setNewGame({ name: "", slug: "", emoji: "", image_url: "", category: "Jeux", sort_order: 0 });
-        setNewPackages([{ label: "", price: 0 }]);
+        setNewPackages([{ label: "", price: 0, cost_usd: 0, provider_code: "" }]);
         fetchGames();
       } else {
         throw new Error(data.error);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de l'ajout.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de l'ajout.");
     } finally {
       setIsAdding(false);
     }
@@ -187,7 +207,7 @@ export default function AdminGamesPage() {
     setIsEditOpen(true);
   };
 
-  const handleEditPackageChange = (index: number, field: keyof GamePackage, value: any) => {
+  const handleEditPackageChange = (index: number, field: keyof GamePackage, value: string | number) => {
     const pkgs = [...editPackages];
     pkgs[index] = { ...pkgs[index], [field]: value };
     setEditPackages(pkgs);
@@ -204,14 +224,18 @@ export default function AdminGamesPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        toast.success("Jeu mis à jour avec succès !");
+        if (data.schemaMigrationNeeded) {
+          toast.warning("Jeu mis à jour, mais exécutez supabase-migration-v3.sql dans Supabase pour sauvegarder Coût ($) et ID MooGold.");
+        } else {
+          toast.success("Jeu mis à jour avec succès !");
+        }
         setIsEditOpen(false);
         fetchGames();
       } else {
         throw new Error(data.error);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Erreur lors de la mise à jour.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la mise à jour.");
     } finally {
       setIsEditing(false);
     }
@@ -239,8 +263,8 @@ export default function AdminGamesPage() {
       } else {
         throw new Error(data.error);
       }
-    } catch (error: any) {
-      toast.error(error.message || "Erreur lors de la sauvegarde.");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Erreur lors de la sauvegarde.");
     } finally {
       setIsSavingOrder(false);
     }
@@ -257,7 +281,7 @@ export default function AdminGamesPage() {
           {isReorderMode ? (
             <Button onClick={handleSaveReorder} disabled={isSavingOrder} className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-500/20">
               {isSavingOrder ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-              Sauvegarder l'ordre
+              Sauvegarder l&apos;ordre
             </Button>
           ) : (
             <Button onClick={() => setIsReorderMode(true)} variant="outline" className="w-full sm:w-auto flex-1 border-white/10 bg-black/40 text-white rounded-xl hover:bg-white/10">
@@ -285,7 +309,7 @@ export default function AdminGamesPage() {
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Système Actif</span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Fixez vos taux d'achat du Dollar ($) et de l'Euro (€) pour calculer automatiquement vos gains nets
+                Fixez vos taux d&apos;achat du Dollar ($) et de l&apos;Euro (€) pour calculer automatiquement vos gains nets
               </p>
             </div>
           </div>
@@ -316,10 +340,11 @@ export default function AdminGamesPage() {
             <Button
               type="button"
               onClick={handleSaveRates}
+              disabled={isSavingRates}
               size="sm"
               className="bg-primary hover:bg-primary/90 text-white rounded-xl text-xs h-9 px-4 shadow-lg shadow-primary/20"
             >
-              <Save className="w-3.5 h-3.5 mr-1.5" />
+              {isSavingRates ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1.5" />}
               Sauvegarder
             </Button>
           </div>
@@ -347,7 +372,7 @@ export default function AdminGamesPage() {
         <div className="bg-[#0d1020] border border-white/5 rounded-2xl p-6">
           <p className="text-sm text-slate-400 mb-6 flex items-center gap-2">
             <Info className="w-4 h-4" />
-            Glissez-déposez les jeux pour les réorganiser. N'oubliez pas de sauvegarder une fois terminé.
+            Glissez-déposez les jeux pour les réorganiser. N&apos;oubliez pas de sauvegarder une fois terminé.
           </p>
           <Reorder.Group axis="y" values={games} onReorder={setGames} className="space-y-3">
             {games.map((game, index) => (
@@ -416,9 +441,16 @@ export default function AdminGamesPage() {
                     </div>
                     <div className="p-4 space-y-2">
                       {game.packages?.map((pkg) => (
-                        <div key={pkg.id} className="flex items-center justify-between px-4 py-2.5 bg-white/3 hover:bg-white/5 rounded-xl transition-colors">
-                          <span className="text-sm text-slate-300">{pkg.label}</span>
-                          <span className="text-sm font-bold text-primary">{pkg.price} DA</span>
+                        <div key={pkg.id || pkg.label} className="flex items-center justify-between px-4 py-2.5 bg-white/3 hover:bg-white/5 rounded-xl transition-colors gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm text-slate-300 truncate">{pkg.label}</span>
+                            {pkg.provider_code && (
+                              <span className="text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20 px-1.5 py-0.5 rounded shrink-0">
+                                ID: {pkg.provider_code}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-sm font-bold text-primary shrink-0">{pkg.price} DA</span>
                         </div>
                       ))}
                     </div>
@@ -438,7 +470,7 @@ export default function AdminGamesPage() {
               <Gamepad2 className="w-6 h-6 text-white" />
             </div>
             <DialogTitle className="text-2xl font-bold tracking-tight">Modifier le jeu</DialogTitle>
-            <p className="text-sm text-slate-400">Modifiez les informations et l'image du jeu.</p>
+            <p className="text-sm text-slate-400">Modifiez les informations et l&apos;image du jeu.</p>
           </DialogHeader>
           
           <form onSubmit={handleUpdateGame} className="space-y-8">
@@ -459,7 +491,7 @@ export default function AdminGamesPage() {
                 <Input required value={editGame.emoji} onChange={e => setEditGame({...editGame, emoji: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">URL de l'image (Photo)</label>
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">URL de l&apos;image (Photo)</label>
                 <Input value={editGame.image_url} onChange={e => setEditGame({...editGame, image_url: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="https://..." />
               </div>
             </div>
@@ -470,7 +502,7 @@ export default function AdminGamesPage() {
                 <Input required value={editGame.category} onChange={e => setEditGame({...editGame, category: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: Jeux, Cartes PSN..." />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Ordre d'affichage (0, 1, 2...)</label>
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Ordre d&apos;affichage (0, 1, 2...)</label>
                 <Input required type="number" value={editGame.sort_order} onChange={e => setEditGame({...editGame, sort_order: parseInt(e.target.value)})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="0" />
               </div>
             </div>
@@ -498,12 +530,16 @@ export default function AdminGamesPage() {
                           <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Label (ex: 86 Diamants)</label>
                           <Input required value={pkg.label} onChange={e => handleEditPackageChange(index, 'label', e.target.value)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white" />
                         </div>
-                        <div className="w-full sm:w-36">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coût Fournisseur ($)</label>
+                        <div className="w-full sm:w-32">
+                          <label className="text-xs font-semibold text-amber-300/90 uppercase tracking-wider mb-2 block">ID MooGold</label>
+                          <Input placeholder="ex: 215570" value={pkg.provider_code || ""} onChange={e => handleEditPackageChange(index, 'provider_code', e.target.value)} className="h-11 bg-black/40 border-amber-500/20 rounded-xl text-amber-300 font-mono text-xs" />
+                        </div>
+                        <div className="w-full sm:w-28">
+                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coût ($)</label>
                           <Input type="number" step="0.01" min="0" placeholder="ex: 0.90" value={pkg.cost_usd || ""} onChange={e => handleEditPackageChange(index, 'cost_usd', parseFloat(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-mono" />
                         </div>
-                        <div className="w-full sm:w-36">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Prix de Vente (DA)</label>
+                        <div className="w-full sm:w-32">
+                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Vente (DA)</label>
                           <Input required type="number" min="0" value={pkg.price} onChange={e => handleEditPackageChange(index, 'price', parseInt(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-bold text-primary font-mono" />
                         </div>
                         {editPackages.length > 1 && (
@@ -572,7 +608,7 @@ export default function AdminGamesPage() {
                 <Input required value={newGame.emoji} onChange={e => setNewGame({...newGame, emoji: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: 💎" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">URL de l'image</label>
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">URL de l&apos;image</label>
                 <Input value={newGame.image_url} onChange={e => setNewGame({...newGame, image_url: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="/images/games/mlbb.jpg" />
               </div>
             </div>
@@ -583,7 +619,7 @@ export default function AdminGamesPage() {
                 <Input required value={newGame.category} onChange={e => setNewGame({...newGame, category: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: Jeux, Cartes PSN..." />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Ordre d'affichage</label>
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Ordre d&apos;affichage</label>
                 <Input required type="number" value={newGame.sort_order} onChange={e => setNewGame({...newGame, sort_order: parseInt(e.target.value)})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="0" />
               </div>
             </div>
@@ -612,12 +648,16 @@ export default function AdminGamesPage() {
                           <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Label (ex: 86 Diamants)</label>
                           <Input required value={pkg.label} onChange={e => handlePackageChange(index, 'label', e.target.value)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white" placeholder="Nom du pack" />
                         </div>
-                        <div className="w-full sm:w-36">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coût Fournisseur ($)</label>
+                        <div className="w-full sm:w-32">
+                          <label className="text-xs font-semibold text-amber-300/90 uppercase tracking-wider mb-2 block">ID MooGold</label>
+                          <Input placeholder="ex: 215570" value={pkg.provider_code || ""} onChange={e => handlePackageChange(index, 'provider_code', e.target.value)} className="h-11 bg-black/40 border-amber-500/20 rounded-xl text-amber-300 font-mono text-xs" />
+                        </div>
+                        <div className="w-full sm:w-28">
+                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coût ($)</label>
                           <Input type="number" step="0.01" min="0" placeholder="ex: 0.90" value={pkg.cost_usd || ""} onChange={e => handlePackageChange(index, 'cost_usd', parseFloat(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-mono" />
                         </div>
-                        <div className="w-full sm:w-36">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Prix de Vente (DA)</label>
+                        <div className="w-full sm:w-32">
+                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Vente (DA)</label>
                           <Input required type="number" min="0" value={pkg.price} onChange={e => handlePackageChange(index, 'price', parseInt(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-bold text-primary font-mono" placeholder="0" />
                         </div>
                         {newPackages.length > 1 && (

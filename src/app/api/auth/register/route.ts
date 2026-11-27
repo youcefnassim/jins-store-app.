@@ -1,8 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE, REFRESH_COOKIE, authCookieOptions } from '@/lib/supabase/server';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 export async function POST(request: NextRequest) {
+  const rateLimitResponse = checkRateLimit(request, {
+    limit: 5,
+    windowMs: 15 * 60 * 1000,
+    keyPrefix: 'auth_register',
+  });
+  if (rateLimitResponse) return rateLimitResponse;
+
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

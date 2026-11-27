@@ -6,7 +6,6 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import Link from "next/link";
 import { siteConfig } from "@/config/site";
 import { MessageCircle } from "lucide-react";
 import { getTranslations } from "next-intl/server";
@@ -64,10 +63,10 @@ export default async function FAQPage() {
             {t("contact_support")}
           </p>
           <Button asChild className="bg-[#25D366] hover:bg-[#25D366]/90 text-white border-none h-12 px-8">
-            <Link href={`https://wa.me/${siteConfig.supportWhatsApp.replace('+', '')}`} target="_blank">
+            <a href={`https://wa.me/${siteConfig.supportWhatsApp.replace('+', '')}`} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="mr-2 rtl:ml-2 rtl:mr-0 w-5 h-5" />
               {t("button")}
-            </Link>
+            </a>
           </Button>
         </div>
       </div>

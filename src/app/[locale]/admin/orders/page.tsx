@@ -10,10 +10,6 @@ import {
   Image as ImageIcon,
   Search,
   Zap,
-  Server,
-  DollarSign,
-  ShieldCheck,
-  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -36,6 +32,7 @@ interface ProviderStatus {
   balance: number;
   currency: string;
   isLive: boolean;
+  error?: string;
 }
 
 export default function AdminOrdersPage() {
@@ -73,8 +70,27 @@ export default function AdminOrdersPage() {
   };
 
   useEffect(() => {
-    fetchOrders();
-    fetchProviderStatus();
+    let cancelled = false;
+    const loadInitial = async () => {
+      try {
+        const [ordersRes, statusRes] = await Promise.all([
+          fetch('/api/admin/orders'),
+          fetch('/api/admin/topup/status').catch(() => null),
+        ]);
+        const ordersData = await ordersRes.json();
+        const statusData = statusRes && statusRes.ok ? await statusRes.json().catch(() => null) : null;
+        if (!cancelled) {
+          setOrders(ordersData.orders ?? []);
+          if (statusData) setProviderStatus(statusData);
+        }
+      } catch {
+        if (!cancelled) toast.error("Erreur lors de la récupération des commandes");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadInitial();
+    return () => { cancelled = true; };
   }, []);
 
   const handleAction = async (order: Order, action: "approve" | "reject") => {
@@ -168,15 +184,23 @@ export default function AdminOrdersPage() {
                 <span>{providerStatus.providerName}</span>
                 {providerStatus.isLive ? (
                   <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">LIVE</span>
+                ) : providerStatus.error ? (
+                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-500/20 text-red-400 border border-red-500/30">BLOQUÉ / ERREUR</span>
                 ) : (
                   <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-400 border border-amber-500/30">TEST / SANDBOX</span>
                 )}
               </div>
               <div className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
-                <span>Solde API :</span>
-                <span className="font-bold text-emerald-400 font-mono">
-                  {providerStatus.balance.toFixed(2)} {providerStatus.currency}
-                </span>
+                {providerStatus.error ? (
+                  <span className="text-red-400 text-[11px]">{providerStatus.error}</span>
+                ) : (
+                  <>
+                    <span>Solde API :</span>
+                    <span className="font-bold text-emerald-400 font-mono">
+                      {providerStatus.balance.toFixed(2)} {providerStatus.currency}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>

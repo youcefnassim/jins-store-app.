@@ -1,11 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'crypto';
 import { AUTH_COOKIE, ADMIN_SESSION_COOKIE, authCookieOptions, createAdminToken, getSupabaseAnon, getSupabaseAdmin } from '@/lib/supabase/server';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 const MASTER_PASSWORD = process.env.ADMIN_MASTER_PASSWORD || 'JinStore2026!';
 
+function safeMatchesMasterPassword(input: string): boolean {
+  const a = Buffer.from(input, 'utf8');
+  const b = Buffer.from(MASTER_PASSWORD, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export async function POST(request: NextRequest) {
+  const rateLimitResponse = checkRateLimit(request, {
+    limit: 5,
+    windowMs: 15 * 60 * 1000,
+    keyPrefix: 'admin_login',
+  });
+  if (rateLimitResponse) return rateLimitResponse;
+
+  if (!process.env.ADMIN_MASTER_PASSWORD && process.env.NODE_ENV === 'production') {
+    console.warn('[Security] ADMIN_MASTER_PASSWORD is using the default fallback in production. Set ADMIN_MASTER_PASSWORD in environment variables.');
+  }
+
   try {
     const { email, password } = await request.json();
 
@@ -27,7 +47,7 @@ export async function POST(request: NextRequest) {
     const isEnvAdmin = adminEmails.includes(cleanEmail);
 
     // A. Check if Master Password is used for a configured admin
-    if (cleanPassword === MASTER_PASSWORD && isEnvAdmin) {
+    if (safeMatchesMasterPassword(cleanPassword) && isEnvAdmin) {
       const adminToken = createAdminToken(cleanEmail);
       let userId: string = cleanEmail;
 

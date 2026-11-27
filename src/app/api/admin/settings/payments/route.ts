@@ -9,7 +9,7 @@ async function loadPaymentSettings(): Promise<{ settings: PaymentAccountsSetting
   const flexyPhone = await getSiteSetting<string | null>('flexy_phone', null);
   const whatsapp = await getSiteSetting<string | null>('whatsapp', null);
 
-  let parsed: PaymentAccountsSettings = {
+  const parsed: PaymentAccountsSettings = {
     ...DEFAULT_PAYMENT_SETTINGS,
     ...(paySaved.value || {}),
     baridimob: { ...DEFAULT_PAYMENT_SETTINGS.baridimob, ...(paySaved.value?.baridimob || {}) },
@@ -78,11 +78,17 @@ export async function POST(request: NextRequest) {
     }
 
     if (!saveRes.success) {
-      const isMissing = saveRes.code === 'PGRST205' || saveRes.error?.includes('does not exist');
+      const isMissing =
+        saveRes.code === 'PGRST205' ||
+        saveRes.code === '42P01' ||
+        saveRes.error?.includes('does not exist');
+      const isRlsDenied = saveRes.code === '42501';
       return NextResponse.json({
         success: false,
         error: isMissing
           ? "Attention : La table 'site_settings' n'est pas encore créée dans Supabase. Vos modifications ne persisteront pas sur Vercel tant que vous n'avez pas exécuté le script SQL dans Supabase."
+          : isRlsDenied
+          ? "Accès refusé par Supabase (RLS) : assurez-vous que SUPABASE_SERVICE_ROLE_KEY est configurée dans les variables d'environnement."
           : (saveRes.error || "Erreur d'écriture dans la base de données"),
         tableMissing: isMissing,
         settings: settingsPayload,

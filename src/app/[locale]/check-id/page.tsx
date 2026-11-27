@@ -3,15 +3,12 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Gamepad2,
   Search,
   CheckCircle2,
   XCircle,
   Loader2,
   Sparkles,
-  ShieldCheck,
   ArrowRight,
-  Globe,
   Coins,
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
@@ -21,11 +18,13 @@ import { useTranslations } from "next-intl";
 
 interface CheckResult {
   valid: boolean;
-  nickname: string;
+  verified?: boolean;
+  nickname?: string | null;
   region?: string;
   game: string;
   playerId: string;
   zoneId?: string;
+  message?: string;
   doubleDiamondAvailable?: boolean;
 }
 
@@ -62,7 +61,7 @@ export default function CheckIdPage() {
       });
 
       const data = await res.json();
-      if (res.ok && data.success && data.nickname) {
+      if (res.ok && data.success && data.valid !== false) {
         setResult(data);
       } else {
         setError(data.error || t("unable_to_verify_error"));
@@ -213,7 +212,9 @@ export default function CheckIdPage() {
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{t("nickname_label")}</span>
-                    <span className="text-base font-extrabold text-primary font-mono">{result.nickname}</span>
+                    <span className="text-base font-extrabold text-primary font-mono">
+                      {result.nickname || `ID ${result.playerId}`}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{t("region_label")}</span>
@@ -222,7 +223,8 @@ export default function CheckIdPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{t("account_status_label")}</span>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> {t("valid_account")}
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {result.nickname ? t("valid_account") : (result.message || t("valid_account"))}
                     </span>
                   </div>
                 </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Loader2, Search, Shield, User, Star, Crown } from "lucide-react";
+import { Loader2, Search, Shield, User, Star, Crown, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 interface UserProfile {
@@ -13,7 +13,7 @@ interface UserProfile {
   created_at: string;
 }
 
-const roleConfig: Record<string, { label: string; color: string; icon: any }> = {
+const roleConfig: Record<string, { label: string; color: string; icon: LucideIcon }> = {
   admin: { label: "Admin", color: "text-red-400 bg-red-500/10 border-red-500/20", icon: Shield },
   user: { label: "Utilisateur", color: "text-blue-400 bg-blue-500/10 border-blue-500/20", icon: User },
 };
@@ -31,7 +31,18 @@ export default function AdminUsersPage() {
     setLoading(false);
   };
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/admin/users')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setUsers(data.users ?? []);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const handleRoleChange = async (userId: string, role: string) => {
     const res = await fetch('/api/admin/users', {

@@ -12,12 +12,18 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
 -- Activer Row Level Security
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
 
--- Permettre la lecture et l'écriture sécurisée
+-- Lecture publique uniquement ; écriture réservée au service_role (API serveur / Admin)
 DROP POLICY IF EXISTS "Allow read site_settings" ON public.site_settings;
 CREATE POLICY "Allow read site_settings" ON public.site_settings FOR SELECT USING (true);
 
 DROP POLICY IF EXISTS "Allow write site_settings" ON public.site_settings;
-CREATE POLICY "Allow write site_settings" ON public.site_settings FOR ALL USING (true);
+DROP POLICY IF EXISTS "Service role manage site_settings" ON public.site_settings;
+CREATE POLICY "Service role manage site_settings"
+  ON public.site_settings
+  FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
 
 -- Insérer les valeurs de départ
 INSERT INTO public.site_settings (key, value)

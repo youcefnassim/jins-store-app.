@@ -14,7 +14,7 @@ export async function GET() {
     const flexyPhone = await getSiteSetting<string | null>('flexy_phone', null);
     const whatsapp = await getSiteSetting<string | null>('whatsapp', null);
 
-    let parsed: PaymentAccountsSettings = {
+    const parsed: PaymentAccountsSettings = {
       ...DEFAULT_PAYMENT_SETTINGS,
       ...(paySaved || {}),
       baridimob: { ...DEFAULT_PAYMENT_SETTINGS.baridimob, ...(paySaved?.baridimob || {}) },
@@ -28,14 +28,18 @@ export async function GET() {
       parsed.flexy.phone = flexyPhone;
     }
 
+    const chargilyMode = process.env.CHARGILY_MODE === 'live' ? 'live' : 'test';
+
     return NextResponse.json({
       settings: parsed,
+      chargilyMode,
       ...parsed,
     });
-  } catch (err) {
+  } catch (err: unknown) {
     console.error('Failed to load payment settings:', err);
     return NextResponse.json({
       settings: DEFAULT_PAYMENT_SETTINGS,
+      chargilyMode: process.env.CHARGILY_MODE === 'live' ? 'live' : 'test',
       ...DEFAULT_PAYMENT_SETTINGS,
     });
   }

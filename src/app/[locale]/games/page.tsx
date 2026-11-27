@@ -31,8 +31,16 @@ export default function GamesPage() {
       try {
         const res = await fetch('/api/games');
         const data = await res.json();
-        if (data.games) {
-          const formattedGames = data.games.map((g: any) => {
+        if (Array.isArray(data.games)) {
+          type ApiGameItem = {
+            slug: string;
+            name: string;
+            image_url: string | null;
+            emoji: string | null;
+            category?: string;
+            packages?: Array<{ label: string; price: number }>;
+          };
+          const formattedGames = (data.games as ApiGameItem[]).map((g) => {
             // Deduce currency name from the first package (e.g. "86 Diamants" -> "Diamants")
             let currencyName = "Credits";
             if (g.packages && g.packages.length > 0) {
@@ -46,10 +54,10 @@ export default function GamesPage() {
               id: g.slug,
               name: g.name,
               currencyName,
-              isAvailable: g.packages && g.packages.length > 0,
+              isAvailable: Boolean(g.packages && g.packages.length > 0),
               image_url: g.image_url,
               emoji: g.emoji,
-              category: g.category
+              category: g.category || 'Jeux'
             };
           });
           setAllGames(formattedGames);

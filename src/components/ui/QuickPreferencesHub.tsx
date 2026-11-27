@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/routing";
+import { syncLocaleToBrowser } from "@/lib/locale-dom";
 import { useCurrencyStore, Currency } from "@/store/useCurrencyStore";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
@@ -12,7 +13,6 @@ import {
   Coins,
   Sun,
   Moon,
-  ChevronDown,
   Check,
 } from "lucide-react";
 
@@ -49,7 +49,6 @@ export function QuickPreferencesHub() {
     () => false
   );
 
-  const currentLang = languages.find((l) => l.code === locale) || languages[0];
   const activeTheme = mounted ? (resolvedTheme || theme || "dark") : "dark";
   const isDark = activeTheme === "dark";
 
@@ -77,11 +76,7 @@ export function QuickPreferencesHub() {
 
   const switchLanguage = (newLocale: string) => {
     if (newLocale === locale) return;
-    document.cookie = `NEXT_LOCALE=${newLocale}; path=/; max-age=31536000; SameSite=Lax`;
-    if (typeof document !== "undefined") {
-      document.documentElement.dir = newLocale === "ar" ? "rtl" : "ltr";
-      document.documentElement.lang = newLocale;
-    }
+    syncLocaleToBrowser(newLocale);
     const searchParams = typeof window !== "undefined" ? window.location.search : "";
     const fullPath = `${pathname}${searchParams}`;
     router.replace(fullPath, { locale: newLocale });

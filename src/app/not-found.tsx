@@ -36,7 +36,7 @@ export default function GlobalNotFound() {
             </h2>
             
             <p className="text-lg text-slate-400 max-w-md mb-10">
-              La page que vous cherchez a été détruite ou n'a jamais existé. Reconnectez-vous au serveur principal.
+              La page que vous cherchez a été détruite ou n&apos;a jamais existé. Reconnectez-vous au serveur principal.
             </p>
 
             <Button asChild size="lg" className="bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 text-white rounded-full px-8 h-14 text-lg shadow-[0_0_25px_rgba(139,92,246,0.5)] hover:shadow-[0_0_35px_rgba(139,92,246,0.7)] transition-all group">

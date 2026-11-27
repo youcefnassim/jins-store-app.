@@ -32,19 +32,41 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Échec de la création du jeu' }, { status: 500 });
     }
 
+    let schemaMigrationNeeded = false;
     if (packages.length > 0) {
-      const validPackages = packages
-        .filter((pkg: any) => pkg && typeof pkg.label === 'string' && Number(pkg.price) >= 0)
-        .map((pkg: any) => ({
+      type NewPkgInput = {
+        label: string;
+        price: number;
+        cost_usd?: number;
+        provider_code?: string;
+      };
+      const validPackages = (packages as NewPkgInput[])
+        .filter((pkg) => pkg && typeof pkg.label === 'string' && Number(pkg.price) >= 0)
+        .map((pkg) => ({
           game_id: game.id,
           label: String(pkg.label).trim().slice(0, 100),
           price: Number(pkg.price),
+          cost_usd: Math.max(0, Number(pkg.cost_usd) || 0),
+          provider_code: typeof pkg.provider_code === 'string' && pkg.provider_code.trim()
+            ? pkg.provider_code.trim().slice(0, 80)
+            : null,
         }));
 
       if (validPackages.length > 0) {
         const { error: pkgError } = await admin.from('game_packages').insert(validPackages);
         if (pkgError) {
-          console.error('Package insert error:', pkgError);
+          // Graceful fallback if migration v3 columns are not yet applied in Supabase
+          const basicPackages = validPackages.map(({ game_id, label, price }) => ({
+            game_id,
+            label,
+            price,
+          }));
+          const retry = await admin.from('game_packages').insert(basicPackages);
+          if (retry.error) {
+            console.error('Package insert error:', retry.error);
+          } else {
+            schemaMigrationNeeded = true;
+          }
         }
       }
     }
@@ -58,7 +80,7 @@ export async function POST(request: NextRequest) {
       details: { name, slug, packageCount: packages.length },
     });
 
-    return NextResponse.json({ success: true, game });
+    return NextResponse.json({ success: true, game, schemaMigrationNeeded });
   } catch (err: unknown) {
     console.error('Unexpected game POST error:', err);
     return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
@@ -139,29 +161,59 @@ export async function PUT(request: NextRequest) {
       .eq('game_id', id);
 
     // 2. Validate incoming packages
-    type PackageInput = { id?: string; label: string; price: number; active?: boolean; popular?: boolean };
-    const incomingPackages: PackageInput[] = packages
-      .filter((pkg: PackageInput) => pkg && typeof pkg.label === 'string' && Number(pkg.price) >= 0)
-      .map((pkg: PackageInput) => ({
+    type PackageInput = {
+      id?: string;
+      game_id: string;
+      label: string;
+      price: number;
+      cost_usd?: number;
+      provider_code?: string | null;
+      active?: boolean;
+      popular?: boolean;
+    };
+    const incomingPackages: PackageInput[] = (packages as PackageInput[])
+      .filter((pkg) => pkg && typeof pkg.label === 'string' && Number(pkg.price) >= 0)
+      .map((pkg) => ({
         id: typeof pkg.id === 'string' && pkg.id ? pkg.id : undefined,
         game_id: id,
         label: String(pkg.label).trim().slice(0, 100),
         price: Number(pkg.price),
+        cost_usd: Math.max(0, Number(pkg.cost_usd) || 0),
+        provider_code: typeof pkg.provider_code === 'string' && pkg.provider_code.trim()
+          ? pkg.provider_code.trim().slice(0, 80)
+          : null,
         active: pkg.active !== false,
         popular: pkg.popular === true,
+      }));
+
+    const stripExtendedCols = (list: PackageInput[]) =>
+      list.map((pkg) => ({
+        ...(pkg.id ? { id: pkg.id } : {}),
+        game_id: pkg.game_id,
+        label: pkg.label,
+        price: pkg.price,
+        active: pkg.active,
+        popular: pkg.popular,
       }));
 
     // 3. Upsert packages that have an ID (preserves UUID → no cart breakage)
     const withId = incomingPackages.filter(p => p.id);
     const withoutId = incomingPackages.filter(p => !p.id);
+    let schemaMigrationNeeded = false;
 
     if (withId.length > 0) {
       const { error: upsertErr } = await admin
         .from('game_packages')
         .upsert(withId, { onConflict: 'id' });
       if (upsertErr) {
-        console.error('Package upsert error:', upsertErr);
-        return NextResponse.json({ error: 'Échec de la mise à jour des forfaits' }, { status: 500 });
+        const retry = await admin
+          .from('game_packages')
+          .upsert(stripExtendedCols(withId), { onConflict: 'id' });
+        if (retry.error) {
+          console.error('Package upsert error:', retry.error);
+          return NextResponse.json({ error: 'Échec de la mise à jour des forfaits' }, { status: 500 });
+        }
+        schemaMigrationNeeded = true;
       }
     }
 
@@ -171,8 +223,14 @@ export async function PUT(request: NextRequest) {
         .from('game_packages')
         .insert(withoutId);
       if (insertPkgError) {
-        console.error('Package insert error:', insertPkgError);
-        return NextResponse.json({ error: 'Échec de l\'insertion des nouveaux forfaits' }, { status: 500 });
+        const retry = await admin
+          .from('game_packages')
+          .insert(stripExtendedCols(withoutId));
+        if (retry.error) {
+          console.error('Package insert error:', retry.error);
+          return NextResponse.json({ error: "Échec de l'insertion des nouveaux forfaits" }, { status: 500 });
+        }
+        schemaMigrationNeeded = true;
       }
     }
 
@@ -192,7 +250,7 @@ export async function PUT(request: NextRequest) {
       details: { name, slug, packageCount: incomingPackages.length },
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, schemaMigrationNeeded });
   } catch (err: unknown) {
     console.error('Unexpected game PUT error:', err);
     return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });

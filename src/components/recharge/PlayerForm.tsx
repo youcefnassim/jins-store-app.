@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { HelpCircle, Loader2, CheckCircle2, UserCheck, ArrowDown, AlertCircle } from "lucide-react";
-import Link from "next/link";
-import { useState, useEffect } from "react";
+import { Link } from "@/i18n/routing";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/lib/supabase/AuthContext";
 import { useTranslations } from "next-intl";
@@ -26,6 +26,14 @@ const playerSchema = z.object({
 
 type PlayerFormValues = z.infer<typeof playerSchema>;
 
+interface SavedAccountItem {
+  id: string;
+  game: string;
+  player_id: string;
+  zone_id?: string;
+  player_name?: string;
+}
+
 interface PlayerFormProps {
   data: {
     playerId: string;
@@ -33,18 +41,23 @@ interface PlayerFormProps {
     phone?: string;
   };
   gameSlug?: string;
-  onNext: (data: { playerId: string; zoneId?: string; phone?: string }) => void;
+  onNext: (data: { playerId: string; zoneId?: string; phone?: string }, shouldScroll?: boolean) => void;
 }
 
 export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
-  const isMlbb = !gameSlug || gameSlug === "mobile-legends" || gameSlug === "mlbb";
+  const normalizedSlug = (gameSlug || "mobile-legends").toLowerCase();
+  const isMlbb = !gameSlug || normalizedSlug === "mobile-legends" || normalizedSlug === "mlbb";
   const t = useTranslations("RechargeForm");
   const [isVerifying, setIsVerifying] = useState(false);
   const [verifiedName, setVerifiedName] = useState<string | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const { user } = useAuth();
-  const [savedAccounts, setSavedAccounts] = useState<any[]>([]);
-  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccountItem[]>([]);
+  const onNextRef = useRef(onNext);
+
+  useEffect(() => {
+    onNextRef.current = onNext;
+  }, [onNext]);
 
   const form = useForm<PlayerFormValues>({
     resolver: zodResolver(playerSchema),
@@ -55,39 +68,33 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
     },
   });
 
-  // Load from localStorage on mount
+  // Load game-specific IDs from localStorage on mount or game switch
   useEffect(() => {
-    if (!data.playerId && typeof window !== "undefined") {
-      const savedPlayerId = localStorage.getItem("dz_recharge_playerId");
-      const savedZoneId = localStorage.getItem("dz_recharge_zoneId");
-      const savedPhone = localStorage.getItem("dz_recharge_phone");
+    if (typeof window === "undefined") return;
+    const savedPlayerId = data.playerId || localStorage.getItem(`dz_recharge_playerId_${normalizedSlug}`) || "";
+    const savedZoneId = data.zoneId || localStorage.getItem(`dz_recharge_zoneId_${normalizedSlug}`) || "";
+    const savedPhone = data.phone || localStorage.getItem("dz_recharge_phone") || "";
 
-      if (savedPlayerId) form.setValue("playerId", savedPlayerId);
-      if (savedZoneId) form.setValue("zoneId", savedZoneId);
-      if (savedPhone) form.setValue("phone", savedPhone);
-    }
-  }, [data.playerId, form]);
+    form.setValue("playerId", savedPlayerId);
+    form.setValue("zoneId", isMlbb ? savedZoneId : "");
+    if (savedPhone) form.setValue("phone", savedPhone);
+  }, [normalizedSlug, isMlbb, data.playerId, data.zoneId, data.phone, form]);
 
   // Fetch saved accounts if logged in
   useEffect(() => {
-    if (user) {
-      const fetchAccounts = async () => {
-        try {
-          const res = await fetch('/api/user/saved-accounts');
-          if (res.ok) {
-            const json = await res.json();
-            setSavedAccounts(json.accounts || []);
-          }
-        } catch (e) {
-          console.error(e);
-        } finally {
-          setAccountsLoading(false);
+    if (!user) return;
+    const fetchAccounts = async () => {
+      try {
+        const res = await fetch('/api/user/saved-accounts');
+        if (res.ok) {
+          const json = await res.json();
+          setSavedAccounts(json.accounts || []);
         }
-      };
-      fetchAccounts();
-    } else {
-      setAccountsLoading(false);
-    }
+      } catch (e) {
+        console.error(e);
+      }
+    };
+    fetchAccounts();
   }, [user]);
 
   // Automatic verification effect with debounce
@@ -139,31 +146,38 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
       }
 
       if (typeof window !== "undefined") {
-        localStorage.setItem("dz_recharge_playerId", watchedPlayerId);
-        if (watchedZoneId) localStorage.setItem("dz_recharge_zoneId", watchedZoneId);
+        localStorage.setItem(`dz_recharge_playerId_${normalizedSlug}`, watchedPlayerId);
+        if (watchedZoneId && isMlbb) localStorage.setItem(`dz_recharge_zoneId_${normalizedSlug}`, watchedZoneId);
         if (watchedPhone) localStorage.setItem("dz_recharge_phone", watchedPhone);
       }
 
-      onNext({
-        playerId: watchedPlayerId,
-        zoneId: watchedZoneId || "",
-        phone: watchedPhone || "",
-      });
+      // Sync values silently without forcing an abrupt scroll while user is still typing
+      onNextRef.current(
+        {
+          playerId: watchedPlayerId,
+          zoneId: isMlbb ? (watchedZoneId || "") : "",
+          phone: watchedPhone || "",
+        },
+        false
+      );
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [watchedPlayerId, watchedZoneId, watchedPhone, isMlbb, gameSlug]);
+  }, [watchedPlayerId, watchedZoneId, watchedPhone, isMlbb, gameSlug, normalizedSlug]);
 
-  const handleSelectAccount = (acc: any) => {
+  const handleSelectAccount = (acc: SavedAccountItem) => {
     form.setValue("playerId", acc.player_id || "");
     if (acc.zone_id) form.setValue("zoneId", acc.zone_id);
     setVerifiedName(acc.player_name || "Compte Enregistré");
     setVerifyError(null);
-    onNext({
-      playerId: acc.player_id || "",
-      zoneId: acc.zone_id || watchedZoneId || "",
-      phone: watchedPhone || "",
-    });
+    onNext(
+      {
+        playerId: acc.player_id || "",
+        zoneId: acc.zone_id || watchedZoneId || "",
+        phone: watchedPhone || "",
+      },
+      true
+    );
     setTimeout(() => {
       document.getElementById("package-selector-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 150);
@@ -223,11 +237,14 @@ export function PlayerForm({ data, gameSlug, onNext }: PlayerFormProps) {
       return;
     }
 
-    onNext({
-      playerId: values.playerId,
-      zoneId: values.zoneId || "",
-      phone: values.phone || "",
-    });
+    onNext(
+      {
+        playerId: values.playerId,
+        zoneId: values.zoneId || "",
+        phone: values.phone || "",
+      },
+      true
+    );
     setTimeout(() => {
       document.getElementById("package-selector-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 150);

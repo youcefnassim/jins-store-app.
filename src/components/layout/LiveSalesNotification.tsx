@@ -21,14 +21,14 @@ export function LiveSalesNotification() {
       
       const timeAgo = Math.floor(Math.random() * 15) + 1; // 1 to 15 mins ago
       
-      toast.custom((t) => (
+      toast.custom(() => (
         <div className="flex items-center gap-3 bg-white dark:bg-black/80 backdrop-blur-md border border-slate-200 dark:border-white/10 p-3 rounded-xl shadow-lg w-full max-w-sm">
           <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
             <span className="text-primary font-bold text-sm">🛒</span>
           </div>
           <div>
             <p className="text-sm font-semibold text-slate-900 dark:text-white">
-              {name} vient d'acheter
+              {name} vient d&apos;acheter
             </p>
             <p className="text-xs text-primary font-medium">
               {item} {gameObj.name}

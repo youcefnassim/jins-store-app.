@@ -30,19 +30,29 @@ export const useCartStore = create<CartStore>()(
       items: [],
       addItem: (item) => {
         set((state) => {
-          // Check if identical item (same package AND same player ID) already exists
+          // Check if identical item (same package, player ID AND zone ID) already exists
           const existingItemIndex = state.items.findIndex(
-            (i) => i.packageId === item.packageId && (i.playerId || '') === (item.playerId || '')
+            (i) =>
+              i.packageId === item.packageId &&
+              (i.playerId || '') === (item.playerId || '') &&
+              (i.zoneId || '') === (item.zoneId || '')
           );
 
           if (existingItemIndex > -1) {
             // Increment quantity if identical item exists
             const newItems = [...state.items];
-            newItems[existingItemIndex].quantity += item.quantity;
+            newItems[existingItemIndex] = {
+              ...newItems[existingItemIndex],
+              quantity: Math.min(99, newItems[existingItemIndex].quantity + item.quantity),
+            };
             return { items: newItems };
           } else {
             // Add as new item
-            const newItem = { ...item, id: crypto.randomUUID() };
+            const newItem = {
+              ...item,
+              quantity: Math.max(1, Math.min(99, item.quantity || 1)),
+              id: crypto.randomUUID(),
+            };
             return { items: [...state.items, newItem] };
           }
         });
@@ -55,7 +65,7 @@ export const useCartStore = create<CartStore>()(
       updateQuantity: (id, quantity) => {
         set((state) => ({
           items: state.items.map((item) =>
-            item.id === id ? { ...item, quantity: Math.max(1, quantity) } : item
+            item.id === id ? { ...item, quantity: Math.max(1, Math.min(99, quantity)) } : item
           ),
         }));
       },
