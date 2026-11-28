@@ -156,6 +156,14 @@
     "description": "Our support team is available on WhatsApp to assist you with any questions or issues regarding your recharge.",
     "button": "Contact Support"
   },
+  "SocialBanner": {
+    "badge": "Jin's Store Community",
+    "title": "Follow Us on Social Media",
+    "description": "Exclusive promo codes, weekly diamond giveaways, and live top-up proofs in our stories.",
+    "follow": "Follow",
+    "join": "Join",
+    "chat": "Message"
+  },
   "Privacy": {
     "title": "Privacy Policy",
     "last_updated": "Last updated:",

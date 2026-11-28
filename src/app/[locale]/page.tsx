@@ -6,6 +6,7 @@ import { PopularPackages } from "@/components/home/PopularPackages";
 import { PromoBanner } from "@/components/home/PromoBanner";
 import { HowItWorks } from "@/components/home/HowItWorks";
 import { WhyChooseUs } from "@/components/home/WhyChooseUs";
+import { SocialMediaBanner } from "@/components/home/SocialMediaBanner";
 import { TrackOrderCTA } from "@/components/home/TrackOrderCTA";
 import { FAQPreview } from "@/components/home/FAQPreview";
 import { ContactCTA } from "@/components/home/ContactCTA";
@@ -25,6 +26,7 @@ export default function Home() {
       <ScrollReveal delay={0.1}><HowItWorks /></ScrollReveal>
       <ScrollReveal delay={0.1}><WhyChooseUs /></ScrollReveal>
       <ScrollReveal delay={0.2}><ReviewCarousel /></ScrollReveal>
+      <ScrollReveal delay={0.1}><SocialMediaBanner /></ScrollReveal>
       <ScrollReveal delay={0.1}><TrackOrderCTA /></ScrollReveal>
       <ScrollReveal delay={0.1}><FAQPreview /></ScrollReveal>
       <ScrollReveal delay={0.1}><ContactCTA /></ScrollReveal>

@@ -7,6 +7,9 @@ export const siteConfig = {
   socialLinks: {
     facebook: "https://facebook.com/rechargedz",
     instagram: "https://instagram.com/rechargedz",
+    tiktok: "https://www.tiktok.com/@rechargedz",
+    discord: "",
+    telegram: "",
   },
 };
 
