@@ -1,6 +1,6 @@
 "use client";
 
-import { Star, Info, CheckCircle2, XCircle, Trash2, Loader2 } from "lucide-react";
+import { Star, CheckCircle2, XCircle, Trash2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";

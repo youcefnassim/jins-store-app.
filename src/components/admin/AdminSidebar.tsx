@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { useTranslations, useLocale } from "next-intl";
 import { motion } from "framer-motion";
@@ -61,7 +62,7 @@ export function AdminSidebar({ onClose }: AdminSidebarProps) {
       <div className="p-5 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 flex items-center justify-center shadow-[0_0_15px_rgba(139,92,246,0.4)] shrink-0">
-            <img src="/logo.jpg" alt="Jin's Store Logo" className="w-full h-full object-cover" />
+            <Image src="/logo.jpg" alt="Jin's Store Logo" width={40} height={40} className="w-full h-full object-cover" />
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white text-sm">Jin&apos;s Store</p>

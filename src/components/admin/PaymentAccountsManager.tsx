@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { Landmark, CreditCard, Smartphone, Save, RefreshCw, CheckCircle2, ShieldCheck, DollarSign, Wallet, AlertTriangle, Copy, ExternalLink, Check } from "lucide-react";
+import { Landmark, CreditCard, Smartphone, Save, RefreshCw, ShieldCheck, DollarSign, Wallet, AlertTriangle, Copy, ExternalLink, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PaymentAccountsSettings, DEFAULT_PAYMENT_SETTINGS } from "@/lib/payment-settings";
@@ -17,8 +16,7 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Allow read site_settings" ON public.site_settings;
-CREATE POLICY "Allow read site_settings" ON public.site_settings FOR SELECT USING (true);
-
+DROP POLICY IF EXISTS "Public read site_settings" ON public.site_settings;
 DROP POLICY IF EXISTS "Allow write site_settings" ON public.site_settings;
 DROP POLICY IF EXISTS "Service role manage site_settings" ON public.site_settings;
 CREATE POLICY "Service role manage site_settings"

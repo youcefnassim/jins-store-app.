@@ -1,11 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { Calculator, Smartphone, Copy, Check, Percent, ArrowRightLeft, Sparkles, MessageSquare, PhoneCall, Save, RefreshCw } from "lucide-react";
+import { Smartphone, Copy, Check, ArrowRightLeft, MessageSquare, PhoneCall, Save, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { calculateFlexyTotal, DEFAULT_PAYMENT_SETTINGS } from "@/lib/payment-settings";
 

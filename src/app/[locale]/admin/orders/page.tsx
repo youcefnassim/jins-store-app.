@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Eye,
@@ -396,7 +397,7 @@ export default function AdminOrdersPage() {
                       rel="noreferrer"
                       className="block rounded-xl overflow-hidden border border-white/10 hover:border-primary/50 transition-colors group"
                     >
-                      <img src={selected.receipt_url} alt="Reçu" className="w-full max-h-72 object-contain bg-black" />
+                      <Image src={selected.receipt_url} alt="Reçu" width={800} height={600} unoptimized className="w-full max-h-72 object-contain bg-black" />
                     </a>
                   ) : (
                     <div className="h-40 bg-white/5 rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center text-slate-500 gap-2">

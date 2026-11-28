@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { Plus, Trash2, Edit, Loader2, Image as ImageIcon, Save, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -232,7 +233,7 @@ export default function AdminBannersPage() {
           <div key={banner.id} className="bg-[#0d1020] border border-white/5 rounded-2xl overflow-hidden group flex flex-col">
             <div className="relative h-40 bg-black">
               {banner.image ? (
-                <img src={banner.image} alt={banner.title} className="w-full h-full object-cover opacity-80" />
+                <Image src={banner.image} alt={banner.title} fill unoptimized className="object-cover opacity-80" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-white/5"><ImageIcon className="w-8 h-8 text-white/20" /></div>
               )}
@@ -290,7 +291,7 @@ export default function AdminBannersPage() {
                 <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
                   {formData.image && (
                     <div className="relative w-32 h-20 rounded-lg overflow-hidden border border-white/10 shrink-0">
-                      <img src={formData.image} alt="Preview" className="w-full h-full object-cover" />
+                      <Image src={formData.image} alt="Preview" fill unoptimized className="object-cover" />
                     </div>
                   )}
                   <div className="flex-1 w-full relative">

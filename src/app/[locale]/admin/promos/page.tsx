@@ -1,9 +1,8 @@
 "use client";
 
-import { Tag, Info, Plus, Copy, Trash2, Loader2, Play, Pause } from "lucide-react";
+import { Tag, Plus, Copy, Trash2, Loader2, Play, Pause } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { AdminSearchModal } from "@/components/admin/AdminSearchModal"; // reusing a modal approach, wait, I will just do inline modal
 
 interface Promo {
   id: string;
@@ -84,7 +83,7 @@ export default function AdminPromosPage() {
       } else {
         toast.error(data.error);
       }
-    } catch (err) {
+    } catch {
       toast.error("Erreur lors de la création");
     } finally {
       setIsSubmitting(false);
@@ -102,7 +101,7 @@ export default function AdminPromosPage() {
         toast.success(`Code ${currentActive ? 'désactivé' : 'activé'}`);
         fetchPromos();
       }
-    } catch (err) {
+    } catch {
       toast.error("Erreur");
     }
   };
@@ -115,7 +114,7 @@ export default function AdminPromosPage() {
         toast.success("Code supprimé");
         fetchPromos();
       }
-    } catch (err) {
+    } catch {
       toast.error("Erreur de suppression");
     }
   };

@@ -8,6 +8,16 @@ export { DEFAULT_PAYMENT_SETTINGS };
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+function toPublicPaymentSettings(settings: PaymentAccountsSettings) {
+  return {
+    baridimob: settings.baridimob,
+    ccp: settings.ccp,
+    redotpay: settings.redotpay,
+    flexy: settings.flexy,
+    whatsapp: settings.whatsapp,
+  };
+}
+
 export async function GET() {
   try {
     const paySaved = await getSiteSetting<PaymentAccountsSettings | null>('payment_accounts', null);
@@ -28,20 +38,21 @@ export async function GET() {
       parsed.flexy.phone = flexyPhone;
     }
 
+    const publicSettings = toPublicPaymentSettings(parsed);
     const chargilyMode = process.env.CHARGILY_MODE === 'live' ? 'live' : 'test';
 
     return NextResponse.json({
-      settings: parsed,
+      settings: publicSettings,
       chargilyMode,
-      ...parsed,
+      ...publicSettings,
     });
   } catch (err: unknown) {
     console.error('Failed to load payment settings:', err);
+    const publicFallback = toPublicPaymentSettings(DEFAULT_PAYMENT_SETTINGS);
     return NextResponse.json({
-      settings: DEFAULT_PAYMENT_SETTINGS,
+      settings: publicFallback,
       chargilyMode: process.env.CHARGILY_MODE === 'live' ? 'live' : 'test',
-      ...DEFAULT_PAYMENT_SETTINGS,
+      ...publicFallback,
     });
   }
 }
-

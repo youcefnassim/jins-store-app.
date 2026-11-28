@@ -1,6 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { AUTH_COOKIE, REFRESH_COOKIE, authCookieOptions } from '@/lib/supabase/server';
+import {
+  AUTH_COOKIE,
+  REFRESH_COOKIE,
+  authCookieOptions,
+  getSupabaseAdmin,
+} from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rateLimit';
 
 export async function POST(request: NextRequest) {
@@ -38,7 +43,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (data.user) {
-      await supabase.from('profiles').upsert({
+      const admin = getSupabaseAdmin();
+      await admin.from('profiles').upsert({
         id: data.user.id,
         email: data.user.email,
         full_name: name || '',

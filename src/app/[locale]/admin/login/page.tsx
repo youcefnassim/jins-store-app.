@@ -1,8 +1,10 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Link } from "@/i18n/routing";
+import { Link, useRouter } from "@/i18n/routing";
+import { useAuth } from "@/lib/supabase/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Loader2, KeyRound, Mail, Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
@@ -10,6 +12,8 @@ import { toast } from "sonner";
 
 function AdminLoginForm() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const { refreshAuth } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -32,9 +36,9 @@ function AdminLoginForm() {
       if (!res.ok) throw new Error(data.error || "Erreur de connexion");
 
       toast.success("Bienvenue dans le panneau d'administration !");
-      const match = typeof window !== 'undefined' ? window.location.pathname.match(/^\/(fr|ar|en)/) : null;
-      const currentLocale = match ? match[1] : 'fr';
-      window.location.href = `/${currentLocale}/admin/dashboard`;
+      await refreshAuth();
+      router.replace("/admin/dashboard");
+      router.refresh();
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Erreur de connexion");
       setLoading(false);
@@ -54,7 +58,7 @@ function AdminLoginForm() {
       >
         <div className="flex flex-col items-center mb-8 text-center">
           <div className="w-16 h-16 bg-gradient-to-br from-primary to-purple-600 rounded-2xl flex items-center justify-center shadow-lg shadow-primary/30 mb-4 overflow-hidden border border-white/10">
-            <img src="/logo.jpg" alt="Logo" className="w-full h-full object-cover" />
+            <Image src="/logo.jpg" alt="Logo" width={64} height={64} className="w-full h-full object-cover" />
           </div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Portail Administrateur</h1>
           <p className="text-sm text-slate-400 mt-2">Accès restreint. Veuillez vous identifier.</p>
@@ -72,7 +76,9 @@ function AdminLoginForm() {
               type="button"
               onClick={async () => {
                 await fetch('/api/auth/logout', { method: 'POST' });
-                window.location.href = '/admin/login';
+                await refreshAuth();
+                router.replace('/admin/login');
+                router.refresh();
               }}
               className="text-[11px] text-amber-200 underline self-start hover:text-white transition-colors"
             >
