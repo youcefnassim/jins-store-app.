@@ -10,7 +10,8 @@ import { useCartStore } from "@/store/useCartStore";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { getDiamondTierImage } from "@/lib/diamond-tiers";
+import { PackageCurrencyIcon } from "./PackageCurrencyIcon";
+import { resolveGameImageUrl } from "@/lib/supabase/database";
 
 interface PackageSelectorProps {
   selectedPackage?: Package;
@@ -20,7 +21,9 @@ interface PackageSelectorProps {
   onNext: () => void;
   onBack: () => void;
   onCollapse?: () => void;
+  gameSlug?: string;
   gameName?: string;
+  gameImageUrl?: string;
 }
 
 export function PackageSelector({ 
@@ -31,7 +34,9 @@ export function PackageSelector({
   onNext, 
   onBack, 
   onCollapse,
-  gameName = "Mobile Legends" 
+  gameSlug,
+  gameName = "Mobile Legends",
+  gameImageUrl,
 }: PackageSelectorProps) {
   const t = useTranslations("PackageSelector");
   const [packages, setPackages] = useState<Package[]>([]);
@@ -41,12 +46,18 @@ export function PackageSelector({
   const { formatPrice } = useCurrencyStore();
   const totalCartCount = getItemCount();
 
+  const effectiveSlug =
+    gameSlug ||
+    (gameName ? gameName.toLowerCase().replace(/\s+/g, "-") : "mobile-legends");
+
   const handleDirectAddToCart = (pkg: Package, qty: number = 1) => {
-    const gameImg = gameName.toLowerCase().includes("pubg") 
-      ? "/images/games/pubg-mobile.png" 
-      : gameName.toLowerCase().includes("valorant") 
-      ? "/images/games/valorant.png" 
-      : (gameName.toLowerCase().includes("free") || gameName.toLowerCase().includes("fire"))
+    const gameImg = gameImageUrl
+      ? resolveGameImageUrl(gameImageUrl, effectiveSlug)
+      : gameName.toLowerCase().includes("pubg")
+      ? "/images/games/pubg-mobile.png"
+      : gameName.toLowerCase().includes("valorant")
+      ? "/images/games/valorant.png"
+      : gameName.toLowerCase().includes("free") || gameName.toLowerCase().includes("fire")
       ? "/images/games/free-fire.png"
       : "/images/games/mobile-legends.png";
 
@@ -86,7 +97,7 @@ export function PackageSelector({
           "Valorant": "valorant",
           "valorant": "valorant",
         };
-        const slug = slugMap[gameName] || slugMap[gameName.toLowerCase()] || (gameName ? gameName.toLowerCase().replace(/\s+/g, '-') : "mobile-legends");
+        const slug = gameSlug || slugMap[gameName] || slugMap[gameName.toLowerCase()] || (gameName ? gameName.toLowerCase().replace(/\s+/g, '-') : "mobile-legends");
 
         const { getPackagesByGame } = await import("@/lib/supabase/database");
         const dbPackages = await getPackagesByGame(slug);
@@ -121,7 +132,7 @@ export function PackageSelector({
 
     loadPackages();
     return () => { isMounted = false; };
-  }, [gameName]);
+  }, [gameName, gameSlug]);
 
   const handlePackageClick = (pkg: Package) => {
     onSelect(pkg);
@@ -225,16 +236,16 @@ export function PackageSelector({
                       <ShoppingCart className="w-3.5 h-3.5" />
                     </button>
                     
-                    {/* 3D Glowing Diamond Tier Image */}
+                    {/* Game-Specific Currency Tier Icon */}
                     <div className="relative w-full h-14 sm:h-16 flex items-center justify-center my-1 select-none">
-                      <div className="absolute inset-0 bg-blue-500/10 rounded-full blur-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-                      <img 
-                        src={getDiamondTierImage(pkg.amount, packages.indexOf(pkg))}
-                        alt={String(pkg.amount)}
-                        width={85}
-                        height={56}
-                        className="w-auto h-auto max-h-12 sm:max-h-14 max-w-[85px] object-contain drop-shadow-[0_4px_16px_rgba(59,130,246,0.55)] group-hover:scale-110 group-hover:drop-shadow-[0_6px_22px_rgba(59,130,246,0.85)] transition-all duration-300"
-                        loading="lazy"
+                      <div className="absolute inset-0 bg-primary/10 rounded-full blur-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+                      <PackageCurrencyIcon
+                        gameSlug={effectiveSlug}
+                        gameName={gameName}
+                        gameImageUrl={gameImageUrl}
+                        amount={pkg.amount}
+                        index={packages.indexOf(pkg)}
+                        size="md"
                       />
                     </div>
                     

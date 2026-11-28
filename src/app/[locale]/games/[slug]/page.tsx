@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
 import { siteConfig } from "@/config/site";
 import { ArrowLeft, Copy, Flame, Gamepad2, HelpCircle, Info, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 interface GameDetailPageProps {
@@ -344,21 +345,22 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
               </Card>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {packages.map((pkg) => (
+                {packages.map((pkg, idx) => (
                   <Card
                     key={pkg.id}
                     className="glass-card border-black/10 dark:border-white/10 hover:border-primary/50 transition-all duration-300 group hover:-translate-y-0.5 hover:shadow-xl relative overflow-hidden"
                   >
                     <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3.5">
-                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/20 via-purple-500/10 to-transparent border border-primary/30 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform">
-                          {isFreeFire ? (
-                            <div className="w-6 h-6 rotate-45 bg-amber-400 rounded-sm shadow-[0_0_12px_rgba(251,191,36,0.6)] flex items-center justify-center">
-                              <span className="text-[10px] -rotate-45 font-black text-black">💎</span>
-                            </div>
-                          ) : (
-                            <Sparkles className="w-6 h-6 text-primary" />
-                          )}
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/15 via-purple-500/10 to-transparent border border-primary/25 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform p-1">
+                          <PackageCurrencyIcon
+                            gameSlug={game.slug}
+                            gameName={game.name}
+                            gameImageUrl={game.image_url}
+                            amount={pkg.label}
+                            index={idx}
+                            size="sm"
+                          />
                         </div>
 
                         <div>
