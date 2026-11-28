@@ -1,18 +1,16 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import { adminJson, guardAdminRequest } from '@/lib/supabase/server';
 import { getActiveTopupProvider } from '@/lib/topup';
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
-    }
+    const guard = await guardAdminRequest(request);
+    if (guard.response) return guard.response;
 
     const provider = getActiveTopupProvider();
     const balanceInfo = await provider.getBalance();
 
-    return NextResponse.json({
+    return adminJson({
       providerName: provider.name,
       isConfigured: provider.isConfigured(),
       balance: balanceInfo.balance,
@@ -22,6 +20,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (err: unknown) {
     console.error('Topup status error:', err);
-    return NextResponse.json({ error: 'Erreur statut fournisseur' }, { status: 500 });
+    return adminJson({ error: 'Erreur statut fournisseur' }, 500);
   }
 }

@@ -1,14 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, getSupabaseAdmin } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request);
+    if (guard.response) return guard.response;
 
     const admin = getSupabaseAdmin();
 
-    // Select only lightweight aggregated columns, limiting to latest 2000 orders if large
     const { data: orders, error: ordersErr } = await admin
       .from('orders')
       .select('status, price, created_at, game, payment_method')
@@ -17,7 +16,7 @@ export async function GET(request: NextRequest) {
 
     if (ordersErr) {
       console.error('Stats orders fetch error:', ordersErr);
-      return NextResponse.json({ error: 'Impossible de calculer les statistiques' }, { status: 500 });
+      return adminJson({ error: 'Impossible de calculer les statistiques' }, 500);
     }
 
     const { count: usersCount, error: usersErr } = await admin
@@ -41,7 +40,6 @@ export async function GET(request: NextRequest) {
           return sum + (isNaN(num) ? 0 : num);
         }, 0) ?? 0;
 
-    // Real payment method breakdown from DB
     const methodCounts: Record<string, number> = {};
     orders?.forEach((o) => {
       const key = (o.payment_method || 'unknown').trim() || 'unknown';
@@ -94,7 +92,7 @@ export async function GET(request: NextRequest) {
 
       if (paySettings?.value) {
         const val = typeof paySettings.value === 'string' ? JSON.parse(paySettings.value) : paySettings.value;
-        if (typeof val?.defaultMarginPercent === 'number') {
+        if (typeof val?.defaultMarginPercent === 'number' && Number.isFinite(val.defaultMarginPercent)) {
           marginPercent = val.defaultMarginPercent;
         }
       }
@@ -104,7 +102,7 @@ export async function GET(request: NextRequest) {
 
     const netProfit = Math.round(totalRevenue * (marginPercent / 100));
 
-    return NextResponse.json({
+    return adminJson({
       totalOrders,
       pendingOrders,
       completedOrders,
@@ -120,6 +118,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (err: unknown) {
     console.error('Unexpected stats error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }

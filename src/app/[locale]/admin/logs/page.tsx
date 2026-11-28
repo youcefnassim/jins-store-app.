@@ -2,7 +2,6 @@
 
 import { Activity, ShoppingBag, CheckCircle2, XCircle, RefreshCw, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase/client";
 
 interface LogEntry {
   id: string;
@@ -29,58 +28,44 @@ interface AuditLogRow {
   action: string;
   admin_email: string;
   target_type: string;
+  ip_address?: string | null;
   created_at: string;
 }
 
-interface OrderLogRow {
+interface RecentOrderRow {
   id: string;
   game?: string | null;
   status: string;
   created_at: string;
-  profiles?: {
-    email?: string | null;
-    name?: string | null;
-  } | null;
-}
-
-interface RealtimeOrderRow {
-  id?: string;
-  game?: string | null;
-  status?: string | null;
+  customerLabel: string;
 }
 
 async function loadAuditAndOrderLogs(): Promise<LogEntry[]> {
   const generatedLogs: LogEntry[] = [];
 
-  try {
-    const auditRes = await fetch('/api/admin/logs');
-    if (auditRes.ok) {
-      const auditData = await auditRes.json();
-      if (Array.isArray(auditData.logs)) {
-        (auditData.logs as AuditLogRow[]).forEach((log) => {
-          generatedLogs.push({
-            id: log.id,
-            type: 'admin_action',
-            message: `[${log.action}] par ${log.admin_email} sur ${log.target_type}`,
-            time: formatTime(log.created_at),
-            timestamp: new Date(log.created_at).getTime(),
-          });
-        });
-      }
-    }
-  } catch {
-    // Fallback gracefully
+  const auditRes = await fetch('/api/admin/logs', { cache: 'no-store' });
+  if (!auditRes.ok) {
+    return generatedLogs;
   }
 
-  const { data: orders, error } = await supabase
-    .from('orders')
-    .select('id, game, status, created_at, profiles(email, name)')
-    .order('created_at', { ascending: false })
-    .limit(30);
+  const auditData = await auditRes.json();
 
-  if (orders && !error) {
-    (orders as OrderLogRow[]).forEach((order) => {
-      const userName = order.profiles?.name || order.profiles?.email?.split('@')[0] || "Un client";
+  if (Array.isArray(auditData.logs)) {
+    (auditData.logs as AuditLogRow[]).forEach((log) => {
+      const ipSuffix = log.ip_address ? ` [${log.ip_address}]` : '';
+      generatedLogs.push({
+        id: log.id,
+        type: 'admin_action',
+        message: `[${log.action}] par ${log.admin_email}${ipSuffix} sur ${log.target_type}`,
+        time: formatTime(log.created_at),
+        timestamp: new Date(log.created_at).getTime(),
+      });
+    });
+  }
+
+  if (Array.isArray(auditData.recentOrders)) {
+    (auditData.recentOrders as RecentOrderRow[]).forEach((order) => {
+      const userName = order.customerLabel || "Un client";
 
       generatedLogs.push({
         id: `${order.id}-created`,
@@ -111,7 +96,7 @@ async function loadAuditAndOrderLogs(): Promise<LogEntry[]> {
   }
 
   generatedLogs.sort((a, b) => b.timestamp - a.timestamp);
-  return generatedLogs.slice(0, 50);
+  return generatedLogs.slice(0, 60);
 }
 
 export default function AdminLogsPage() {
@@ -132,58 +117,26 @@ export default function AdminLogsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    loadAuditAndOrderLogs()
-      .then((latest) => {
-        if (!cancelled) setLogs(latest);
-      })
-      .catch((err) => {
-        console.error(err);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
 
-    // Supabase Realtime Subscription for LIVE updates
-    const channel = supabase
-      .channel('realtime_orders_logs')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        (payload) => {
-          const order = (payload.new || {}) as RealtimeOrderRow;
-          const oldOrder = (payload.old || {}) as RealtimeOrderRow;
-          const eventType = payload.eventType;
-          const now = Date.now();
-          
-          if (eventType === 'INSERT') {
-            const newLog: LogEntry = {
-              id: `${order.id}-created-${now}`,
-              type: "order_created",
-              message: `Une nouvelle commande a été passée pour ${order.game || 'un jeu'}`,
-              time: formatTime(new Date().toISOString()),
-              timestamp: now
-            };
-            setLogs(prev => [newLog, ...prev].slice(0, 50));
-          } 
-          else if (eventType === 'UPDATE' && order.status !== oldOrder?.status) {
-            if (order.status === 'completed' || order.status === 'rejected') {
-              const newLog: LogEntry = {
-                id: `${order.id}-${order.status}-${now}`,
-                type: order.status === 'completed' ? "order_approved" : "order_rejected",
-                message: `La commande pour ${order.game || 'un jeu'} a été ${order.status === 'completed' ? 'approuvée' : 'rejetée'}`,
-                time: formatTime(new Date().toISOString()),
-                timestamp: now
-              };
-              setLogs(prev => [newLog, ...prev].slice(0, 50));
-            }
-          }
-        }
-      )
-      .subscribe();
+    const refresh = () => {
+      loadAuditAndOrderLogs()
+        .then((latest) => {
+          if (!cancelled) setLogs(latest);
+        })
+        .catch((err) => {
+          console.error(err);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    };
+
+    refresh();
+    const interval = setInterval(refresh, 15000);
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      clearInterval(interval);
     };
   }, []);
 

@@ -153,7 +153,7 @@ export function PaymentAccountsManager() {
               <span>{sqlCopied ? "Script copié !" : "Copier le script SQL"}</span>
             </Button>
             <a
-              href="https://supabase.com/dashboard/project/urpgragqoaodncenylmn/sql/new"
+              href="https://supabase.com/dashboard"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-white underline underline-offset-2 ml-2"

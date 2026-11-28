@@ -5,7 +5,7 @@ interface RateLimitRecord {
   resetTime: number;
 }
 
-// In-memory sliding window cache per IP + key
+// In-memory sliding window cache per IP/key
 const ipCache = new Map<string, RateLimitRecord>();
 
 // Clean up stale entries every 5 minutes to avoid memory leaks
@@ -20,36 +20,55 @@ if (typeof setInterval !== 'undefined') {
   }, 5 * 60 * 1000).unref?.();
 }
 
+/**
+ * Extracts client IP safely across Vercel, Cloudflare, and Octenium reverse proxies.
+ * Prefers proxy-enforced headers (cf-connecting-ip, x-vercel-forwarded-for, x-real-ip)
+ * before falling back to x-forwarded-for to mitigate trivial header spoofing.
+ */
 export function getClientIp(request: NextRequest): string {
-  const forwardedFor = request.headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(',')[0].trim();
-    if (firstIp) return firstIp;
-  }
-  const realIp = request.headers.get('x-real-ip');
-  if (realIp) return realIp.trim();
   const cfIp = request.headers.get('cf-connecting-ip');
   if (cfIp) return cfIp.trim();
+
+  const vercelIp = request.headers.get('x-vercel-forwarded-for');
+  if (vercelIp) {
+    const first = vercelIp.split(',')[0]?.trim();
+    if (first) return first;
+  }
+
+  const realIp = request.headers.get('x-real-ip');
+  if (realIp) return realIp.trim();
+
+  const forwardedFor = request.headers.get('x-forwarded-for');
+  if (forwardedFor) {
+    const parts = forwardedFor
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 0) return parts[0];
+  }
+
   return '127.0.0.1';
 }
 
 export interface RateLimitOptions {
-  limit: number;       // Max requests in window
-  windowMs: number;    // Window size in milliseconds
-  keyPrefix?: string;  // Namespace for route
+  limit: number;
+  windowMs: number;
+  keyPrefix?: string;
+  /** Optional custom identifier instead of IP (e.g. email lockouts) */
+  identifier?: string;
 }
 
 /**
- * Check rate limit for a request.
+ * Check rate limit for a request or explicit identifier.
  * Returns null if allowed, or a 429 NextResponse if rate limit exceeded.
  */
 export function checkRateLimit(
   request: NextRequest,
   options: RateLimitOptions
 ): NextResponse | null {
-  const ip = getClientIp(request);
+  const subject = options.identifier || getClientIp(request);
   const prefix = options.keyPrefix || 'global';
-  const key = `${prefix}:${ip}`;
+  const key = `${prefix}:${subject}`;
   const now = Date.now();
 
   let record = ipCache.get(key);
@@ -79,6 +98,7 @@ export function checkRateLimit(
           'X-RateLimit-Limit': String(options.limit),
           'X-RateLimit-Remaining': '0',
           'X-RateLimit-Reset': String(Math.ceil(record.resetTime / 1000)),
+          'Cache-Control': 'no-store',
         },
       }
     );

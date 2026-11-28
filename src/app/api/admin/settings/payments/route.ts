@@ -1,8 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import { adminJson, guardAdminRequest } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { DEFAULT_PAYMENT_SETTINGS, PaymentAccountsSettings } from '@/lib/payment-settings';
 import { getSiteSetting, getSiteSettingWithStatus, saveSiteSetting } from '@/lib/settingsStore';
+import { getClientIp } from '@/lib/rateLimit';
+import { parseBoundedNumber } from '@/lib/admin/validation';
 
 async function loadPaymentSettings(): Promise<{ settings: PaymentAccountsSettings; tableMissing?: boolean }> {
   const paySaved = await getSiteSettingWithStatus<PaymentAccountsSettings | null>('payment_accounts', null);
@@ -28,51 +30,74 @@ async function loadPaymentSettings(): Promise<{ settings: PaymentAccountsSetting
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request);
+    if (guard.response) return guard.response;
 
     const { settings, tableMissing } = await loadPaymentSettings();
-    return NextResponse.json({ settings, tableMissing });
+    return adminJson({ settings, tableMissing });
   } catch (err: unknown) {
     console.error('Admin get payment settings error:', err);
-    return NextResponse.json({ settings: DEFAULT_PAYMENT_SETTINGS });
+    return adminJson({ settings: DEFAULT_PAYMENT_SETTINGS });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 25, windowMs: 60 * 1000, keyPrefix: 'admin_payments_mut' },
+    });
+    if (guard.response) return guard.response;
 
     const body = await request.json();
-    const settingsPayload: PaymentAccountsSettings = {
-      baridimob: {
-        rip: String(body.baridimob?.rip || DEFAULT_PAYMENT_SETTINGS.baridimob.rip).trim(),
-        holder: String(body.baridimob?.holder || DEFAULT_PAYMENT_SETTINGS.baridimob.holder).trim(),
-      },
-      ccp: {
-        account: String(body.ccp?.account || DEFAULT_PAYMENT_SETTINGS.ccp.account).trim(),
-        cle: String(body.ccp?.cle || DEFAULT_PAYMENT_SETTINGS.ccp.cle).trim(),
-        holder: String(body.ccp?.holder || DEFAULT_PAYMENT_SETTINGS.ccp.holder).trim(),
-      },
-      redotpay: {
-        id: String(body.redotpay?.id || DEFAULT_PAYMENT_SETTINGS.redotpay.id).trim(),
-      },
-      flexy: {
-        phone: String(body.flexy?.phone || DEFAULT_PAYMENT_SETTINGS.flexy.phone).trim(),
-        feePercent: Math.max(0, Math.min(100, Number(body.flexy?.feePercent ?? DEFAULT_PAYMENT_SETTINGS.flexy.feePercent))),
-      },
-      whatsapp: String(body.whatsapp || DEFAULT_PAYMENT_SETTINGS.whatsapp).trim(),
-      defaultMarginPercent: Math.max(1, Math.min(100, Number(body.defaultMarginPercent ?? DEFAULT_PAYMENT_SETTINGS.defaultMarginPercent))),
+
+    const feePercent = parseBoundedNumber(
+      body.flexy?.feePercent ?? DEFAULT_PAYMENT_SETTINGS.flexy.feePercent,
+      0,
+      100
+    );
+    const defaultMarginPercent = parseBoundedNumber(
+      body.defaultMarginPercent ?? DEFAULT_PAYMENT_SETTINGS.defaultMarginPercent,
+      1,
+      100
+    );
+
+    if (feePercent === null || defaultMarginPercent === null) {
+      return adminJson(
+        { error: 'Pourcentages invalides (frais Flexy 0-100%, marge 1-100%)' },
+        400
+      );
+    }
+
+    const cleanField = (val: unknown, fallback: string, maxLen = 64) => {
+      if (typeof val !== 'string') return fallback;
+      const trimmed = val.trim().slice(0, maxLen);
+      return trimmed || fallback;
     };
 
-    // 1. Save payment_accounts
+    const settingsPayload: PaymentAccountsSettings = {
+      baridimob: {
+        rip: cleanField(body.baridimob?.rip, DEFAULT_PAYMENT_SETTINGS.baridimob.rip, 40),
+        holder: cleanField(body.baridimob?.holder, DEFAULT_PAYMENT_SETTINGS.baridimob.holder, 80),
+      },
+      ccp: {
+        account: cleanField(body.ccp?.account, DEFAULT_PAYMENT_SETTINGS.ccp.account, 30),
+        cle: cleanField(body.ccp?.cle, DEFAULT_PAYMENT_SETTINGS.ccp.cle, 10),
+        holder: cleanField(body.ccp?.holder, DEFAULT_PAYMENT_SETTINGS.ccp.holder, 80),
+      },
+      redotpay: {
+        id: cleanField(body.redotpay?.id, DEFAULT_PAYMENT_SETTINGS.redotpay.id, 40),
+      },
+      flexy: {
+        phone: cleanField(body.flexy?.phone, DEFAULT_PAYMENT_SETTINGS.flexy.phone, 25),
+        feePercent,
+      },
+      whatsapp: cleanField(body.whatsapp, DEFAULT_PAYMENT_SETTINGS.whatsapp || '+213550000000', 25),
+      defaultMarginPercent,
+    };
+
     const saveRes = await saveSiteSetting('payment_accounts', settingsPayload);
-
-    // 2. Also keep flexy_phone in sync
     await saveSiteSetting('flexy_phone', settingsPayload.flexy.phone);
-
-    // 3. Keep whatsapp in sync
     if (settingsPayload.whatsapp) {
       await saveSiteSetting('whatsapp', settingsPayload.whatsapp);
     }
@@ -83,29 +108,34 @@ export async function POST(request: NextRequest) {
         saveRes.code === '42P01' ||
         saveRes.error?.includes('does not exist');
       const isRlsDenied = saveRes.code === '42501';
-      return NextResponse.json({
-        success: false,
-        error: isMissing
-          ? "Attention : La table 'site_settings' n'est pas encore créée dans Supabase. Vos modifications ne persisteront pas sur Vercel tant que vous n'avez pas exécuté le script SQL dans Supabase."
-          : isRlsDenied
-          ? "Accès refusé par Supabase (RLS) : assurez-vous que SUPABASE_SERVICE_ROLE_KEY est configurée dans les variables d'environnement."
-          : (saveRes.error || "Erreur d'écriture dans la base de données"),
-        tableMissing: isMissing,
-        settings: settingsPayload,
-      }, { status: 400 });
+      return adminJson(
+        {
+          success: false,
+          error: isMissing
+            ? "Attention : La table 'site_settings' n'est pas encore créée dans Supabase. Vos modifications ne persisteront pas tant que la migration SQL n'est pas exécutée."
+            : isRlsDenied
+            ? "Accès refusé par Supabase (RLS) : assurez-vous que SUPABASE_SERVICE_ROLE_KEY est configurée."
+            : saveRes.error || "Erreur d'écriture dans la base de données",
+          tableMissing: isMissing,
+          settings: settingsPayload,
+        },
+        400
+      );
     }
 
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'UPDATE_PAYMENT_SETTINGS',
       targetType: 'site_settings',
       details: settingsPayload as unknown as Record<string, unknown>,
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ success: true, settings: settingsPayload });
+    return adminJson({ success: true, settings: settingsPayload });
   } catch (err: unknown) {
     console.error('Admin save payment settings error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }

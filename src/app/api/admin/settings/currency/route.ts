@@ -1,32 +1,49 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import { adminJson, guardAdminRequest } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { saveSiteSetting } from '@/lib/settingsStore';
+import { getClientIp } from '@/lib/rateLimit';
+import { parseBoundedNumber } from '@/lib/admin/validation';
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 30, windowMs: 60 * 1000, keyPrefix: 'admin_currency_mut' },
+    });
+    if (guard.response) return guard.response;
 
     const body = await request.json();
-    const usd = Math.max(1, Number(body.USD || body.usd || 242));
-    const eur = Math.max(1, Number(body.EUR || body.eur || 275));
+    const usd = parseBoundedNumber(body.USD ?? body.usd, 50, 2000);
+    const eur = parseBoundedNumber(body.EUR ?? body.eur, 50, 2000);
 
-    const rates = { USD: usd, EUR: eur, DZD: 1 };
+    if (usd === null || eur === null) {
+      return adminJson(
+        { error: 'Taux de change invalides (attendus entre 50 et 2000 DZD)' },
+        400
+      );
+    }
 
-    await saveSiteSetting('currency_rates', rates);
+    const rates = { USD: Math.round(usd * 100) / 100, EUR: Math.round(eur * 100) / 100, DZD: 1 };
+
+    const saveRes = await saveSiteSetting('currency_rates', rates);
+    if (!saveRes.success) {
+      return adminJson({ error: saveRes.error || 'Échec de sauvegarde des taux' }, 500);
+    }
 
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'UPDATE_CURRENCY_RATES',
       targetType: 'site_settings',
       details: rates,
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ success: true, rates });
+    return adminJson({ success: true, rates });
   } catch (err: unknown) {
     console.error('Admin currency rates error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }

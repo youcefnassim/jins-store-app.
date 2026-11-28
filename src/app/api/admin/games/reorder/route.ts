@@ -1,42 +1,53 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, getSupabaseAdmin } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
+import { getClientIp } from '@/lib/rateLimit';
+import { isValidUuid, parseBoundedInt } from '@/lib/admin/validation';
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 30, windowMs: 60 * 1000, keyPrefix: 'admin_games_reorder' },
+    });
+    if (guard.response) return guard.response;
 
     const body = await request.json();
     const orderedGames = body.orderedGames;
-    if (!orderedGames || !Array.isArray(orderedGames)) {
-      return NextResponse.json({ error: 'Format invalide.' }, { status: 400 });
+    if (!orderedGames || !Array.isArray(orderedGames) || orderedGames.length > 200) {
+      return adminJson({ error: 'Format invalide.' }, 400);
     }
 
     const admin = getSupabaseAdmin();
+    let updatedCount = 0;
     for (const game of orderedGames) {
-      if (!game.id || typeof game.sort_order !== 'number') continue;
+      const sortOrder = parseBoundedInt(game?.sort_order, -100, 10000);
+      if (!isValidUuid(game?.id) || sortOrder === null) continue;
       const { error } = await admin
         .from('games')
-        .update({ sort_order: game.sort_order })
+        .update({ sort_order: sortOrder })
         .eq('id', game.id);
 
       if (error) {
         console.error('Error updating game sort_order:', error);
+      } else {
+        updatedCount += 1;
       }
     }
 
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'REORDER_GAMES',
       targetType: 'games',
-      details: { count: orderedGames.length },
+      details: { count: updatedCount },
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ success: true });
+    return adminJson({ success: true });
   } catch (err: unknown) {
     console.error('Unexpected games reorder error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }

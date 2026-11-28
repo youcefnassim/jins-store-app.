@@ -1,21 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, getSupabaseAdmin } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
-
-function sanitizeLink(link?: string): string {
-  if (!link) return '/';
-  const trimmed = link.trim();
-  // Only allow relative paths or secure http/https URLs
-  if (trimmed.startsWith('/') || trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
-    return trimmed;
-  }
-  return '/';
-}
+import { getClientIp } from '@/lib/rateLimit';
+import {
+  isValidUuid,
+  parseBoundedInt,
+  sanitizeSafeImageUrl,
+  sanitizeSafeLink,
+} from '@/lib/admin/validation';
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request);
+    if (guard.response) return guard.response;
 
     const admin = getSupabaseAdmin();
     const { data: banners, error } = await admin
@@ -28,34 +25,37 @@ export async function GET(request: NextRequest) {
         error.code === '42P01' ||
         (error.message && error.message.toLowerCase().includes('schema cache'))
       ) {
-        return NextResponse.json({ banners: [], table_missing: true });
+        return adminJson({ banners: [], table_missing: true });
       }
       console.error('Admin banners fetch error:', error);
-      return NextResponse.json({ error: 'Impossible de charger les bannières' }, { status: 500 });
+      return adminJson({ error: 'Impossible de charger les bannières' }, 500);
     }
 
-    return NextResponse.json({ banners: banners || [], table_missing: false });
+    return adminJson({ banners: banners || [], table_missing: false });
   } catch (err: unknown) {
     console.error('Unexpected admin banners GET error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 40, windowMs: 60 * 1000, keyPrefix: 'admin_banners_mut' },
+    });
+    if (guard.response) return guard.response;
 
     const body = await request.json();
     const title = typeof body.title === 'string' ? body.title.trim().slice(0, 150) : '';
     const description = typeof body.description === 'string' ? body.description.trim().slice(0, 500) : '';
-    const image = typeof body.image === 'string' ? body.image.trim() : '';
-    const link = sanitizeLink(body.link);
-    const color = typeof body.color === 'string' ? body.color.trim().slice(0, 50) : '';
-    const sort_order = Number.isInteger(body.sort_order) ? body.sort_order : 0;
+    const image = sanitizeSafeImageUrl(body.image);
+    const link = sanitizeSafeLink(body.link);
+    const color = typeof body.color === 'string' ? body.color.trim().slice(0, 60) : '';
+    const sort_order = parseBoundedInt(body.sort_order, -100, 1000) ?? 0;
 
     if (!title || !image) {
-      return NextResponse.json({ error: 'Titre et image requis' }, { status: 400 });
+      return adminJson({ error: 'Titre et image HTTPS ou locale valides requis' }, 400);
     }
 
     const admin = getSupabaseAdmin();
@@ -67,40 +67,49 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error('Banner insert error:', error);
-      return NextResponse.json({ error: 'Échec de création de la bannière' }, { status: 500 });
+      return adminJson({ error: 'Échec de création de la bannière' }, 500);
     }
 
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'CREATE_BANNER',
       targetType: 'banners',
       targetId: data?.id,
       details: { title },
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ banner: data });
+    return adminJson({ banner: data });
   } catch (err: unknown) {
     console.error('Unexpected banner POST error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }
 
 export async function PUT(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 40, windowMs: 60 * 1000, keyPrefix: 'admin_banners_mut' },
+    });
+    if (guard.response) return guard.response;
 
     const body = await request.json();
     const id = body.id;
-    if (!id) return NextResponse.json({ error: 'ID requis' }, { status: 400 });
+    if (!isValidUuid(id)) return adminJson({ error: 'ID invalide' }, 400);
 
     const title = typeof body.title === 'string' ? body.title.trim().slice(0, 150) : '';
     const description = typeof body.description === 'string' ? body.description.trim().slice(0, 500) : '';
-    const image = typeof body.image === 'string' ? body.image.trim() : '';
-    const link = sanitizeLink(body.link);
-    const color = typeof body.color === 'string' ? body.color.trim().slice(0, 50) : '';
-    const sort_order = Number.isInteger(body.sort_order) ? body.sort_order : 0;
+    const image = sanitizeSafeImageUrl(body.image);
+    const link = sanitizeSafeLink(body.link);
+    const color = typeof body.color === 'string' ? body.color.trim().slice(0, 60) : '';
+    const sort_order = parseBoundedInt(body.sort_order, -100, 1000) ?? 0;
+
+    if (!title || !image) {
+      return adminJson({ error: 'Titre et image HTTPS ou locale valides requis' }, 400);
+    }
 
     const admin = getSupabaseAdmin();
     const { data, error } = await admin
@@ -112,52 +121,58 @@ export async function PUT(request: NextRequest) {
 
     if (error) {
       console.error('Banner update error:', error);
-      return NextResponse.json({ error: 'Échec de modification de la bannière' }, { status: 500 });
+      return adminJson({ error: 'Échec de modification de la bannière' }, 500);
     }
 
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'UPDATE_BANNER',
       targetType: 'banners',
       targetId: id,
       details: { title },
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ banner: data });
+    return adminJson({ banner: data });
   } catch (err: unknown) {
     console.error('Unexpected banner PUT error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      rateLimit: { limit: 40, windowMs: 60 * 1000, keyPrefix: 'admin_banners_mut' },
+    });
+    if (guard.response) return guard.response;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ error: 'ID manquant' }, { status: 400 });
+    if (!isValidUuid(id)) return adminJson({ error: 'ID invalide' }, 400);
 
     const admin = getSupabaseAdmin();
     const { error } = await admin.from('banners').delete().eq('id', id);
     if (error) {
       console.error('Banner delete error:', error);
-      return NextResponse.json({ error: 'Échec de suppression de la bannière' }, { status: 500 });
+      return adminJson({ error: 'Échec de suppression de la bannière' }, 500);
     }
 
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'DELETE_BANNER',
       targetType: 'banners',
       targetId: id,
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ success: true });
+    return adminJson({ success: true });
   } catch (err: unknown) {
     console.error('Unexpected banner DELETE error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }

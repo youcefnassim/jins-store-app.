@@ -34,18 +34,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (!loading && !isLoginPage) {
       if (!user) {
-        router.push("/admin/login");
-      } else {
-        if (profile?.role !== "admin") {
-          router.push("/admin/login?error=not_admin");
-        }
+        router.replace("/admin/login");
+      } else if (profile?.role !== "admin") {
+        router.replace("/admin/login?error=not_admin");
       }
     }
   }, [user, profile, loading, router, isLoginPage, pathname]);
 
   // Global Keyboard listener for Cmd + K / Ctrl + K
   useEffect(() => {
-    if (isLoginPage) return;
+    if (isLoginPage || !user || profile?.role !== "admin") return;
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
@@ -54,9 +52,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isLoginPage]);
+  }, [isLoginPage, user, profile]);
 
-  if (loading) {
+  if (isLoginPage) {
+    return <main className="min-h-screen bg-[#050810] text-white flex">{children}</main>;
+  }
+
+  // Never render the admin UI or child components until verified as admin
+  if (loading || !user || profile?.role !== "admin") {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#050810]">
         <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary to-purple-700 flex items-center justify-center shadow-[0_0_30px_rgba(139,92,246,0.5)] mb-4 animate-pulse">
@@ -66,10 +69,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <p className="text-slate-400 text-sm">{t("verifying_access")}</p>
       </div>
     );
-  }
-
-  if (isLoginPage) {
-    return <main className="min-h-screen bg-[#050810] text-white flex">{children}</main>;
   }
 
   return (

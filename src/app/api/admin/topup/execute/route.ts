@@ -1,20 +1,46 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, getSupabaseAdmin, awardPointsOnce } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import {
+  adminJson,
+  awardPointsOnce,
+  getSupabaseAdmin,
+  guardAdminRequest,
+} from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getActiveTopupProvider } from '@/lib/topup';
 import { sendDiscordTopupDelivered } from '@/lib/discord/webhook';
+import { getClientIp } from '@/lib/rateLimit';
+import { isValidUuid } from '@/lib/admin/validation';
+
+// In-process concurrency lock prevents duplicate MooGold dispatches on simultaneous requests
+const inFlightTopups = new Set<string>();
 
 export async function POST(request: NextRequest) {
+  let lockedOrderId: string | null = null;
+
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 20, windowMs: 60 * 1000, keyPrefix: 'admin_topup_exec' },
+    });
+    if (guard.response) return guard.response;
+
+    const body = await request.json();
+    const orderId = body?.orderId;
+    const zoneId = typeof body?.zoneId === 'string' ? body.zoneId.trim().slice(0, 64) : undefined;
+
+    if (!isValidUuid(orderId)) {
+      return adminJson({ error: 'orderId invalide' }, 400);
     }
 
-    const { orderId, zoneId } = await request.json();
-    if (!orderId) {
-      return NextResponse.json({ error: 'orderId requis' }, { status: 400 });
+    if (inFlightTopups.has(orderId)) {
+      return adminJson(
+        { error: 'Une recharge est déjà en cours d’exécution pour cette commande.' },
+        409
+      );
     }
+
+    inFlightTopups.add(orderId);
+    lockedOrderId = orderId;
 
     const admin = getSupabaseAdmin();
     const { data: order, error: orderError } = await admin
@@ -24,21 +50,23 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (orderError || !order) {
-      return NextResponse.json({ error: 'Commande introuvable' }, { status: 404 });
+      return adminJson({ error: 'Commande introuvable' }, 404);
     }
 
-    if (order.status === 'completed') {
-      return NextResponse.json({ error: 'Cette commande a déjà été complétée et livrée' }, { status: 400 });
-    }
-
-    if (order.game === 'Cart Multiple Items') {
-      return NextResponse.json(
-        { error: 'Les commandes panier multi-articles doivent être traitées manuellement.' },
-        { status: 400 }
+    if (order.status === 'completed' || order.status === 'rejected') {
+      return adminJson(
+        { error: 'Cette commande a déjà été complétée ou clôturée.' },
+        409
       );
     }
 
-    // Extract quantity and base label from strings like "86 Diamants (x2)"
+    if (order.game === 'Cart Multiple Items') {
+      return adminJson(
+        { error: 'Les commandes panier multi-articles doivent être traitées manuellement.' },
+        400
+      );
+    }
+
     const rawPkg = String(order.package || '').trim();
     const qtyMatch = rawPkg.match(/\(x(\d+)\)$/i);
     const quantity = qtyMatch ? Math.max(1, Math.min(10, parseInt(qtyMatch[1], 10))) : 1;
@@ -48,7 +76,6 @@ export async function POST(request: NextRequest) {
     let resolvedCategory: number | undefined;
     let resolvedGameSlug: string | undefined;
 
-    // Resolve game slug and package provider_code from Supabase catalog
     const { data: gamesList } = await admin
       .from('games')
       .select('id, name, slug, packages:game_packages(id, label, provider_code, provider_category)');
@@ -81,7 +108,6 @@ export async function POST(request: NextRequest) {
 
     const provider = getActiveTopupProvider();
 
-    // Execute the direct recharge via provider
     const topupResult = await provider.executeTopup({
       orderId: order.id,
       game: order.game,
@@ -96,34 +122,47 @@ export async function POST(request: NextRequest) {
     });
 
     if (!topupResult.success) {
-      return NextResponse.json({
-        success: false,
-        error: topupResult.message || 'Échec de la recharge auprès du fournisseur',
-        provider: topupResult.provider,
-      }, { status: 422 });
+      await logAdminAction({
+        adminId: guard.user.id,
+        adminEmail: guard.user.email || 'admin',
+        action: 'AUTO_TOPUP_FAILED',
+        targetType: 'orders',
+        targetId: orderId,
+        details: {
+          provider: topupResult.provider,
+          message: topupResult.message,
+        },
+        ipAddress: getClientIp(request),
+        userAgent: request.headers.get('user-agent'),
+      });
+
+      return adminJson(
+        {
+          success: false,
+          error: topupResult.message || 'Échec de la recharge auprès du fournisseur',
+          provider: topupResult.provider,
+        },
+        422
+      );
     }
 
-    // Mark order as completed in database
     const { error: updateError } = await admin
       .from('orders')
-      .update({
-        status: 'completed',
-      })
-      .eq('id', orderId);
+      .update({ status: 'completed' })
+      .eq('id', orderId)
+      .neq('status', 'completed');
 
     if (updateError) {
       console.error('Error updating order status after topup:', updateError);
     }
 
-    // Award loyalty points
     if (order.user_id && order.points_to_award) {
       await awardPointsOnce(admin, order.id, order.user_id, order.points_to_award);
     }
 
-    // Log admin audit action
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'APPROVE_ORDER',
       targetType: 'orders',
       targetId: orderId,
@@ -136,9 +175,10 @@ export async function POST(request: NextRequest) {
         player_id: order.player_id,
         price: order.price,
       },
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    // Notify Discord channel asynchronously
     sendDiscordTopupDelivered({
       orderId: order.id,
       game: order.game,
@@ -149,12 +189,16 @@ export async function POST(request: NextRequest) {
       status: topupResult.status,
     }).catch(console.error);
 
-    return NextResponse.json({
+    return adminJson({
       success: true,
       topup: topupResult,
     });
   } catch (err: unknown) {
     console.error('Auto topup execution route error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
+  } finally {
+    if (lockedOrderId) {
+      inFlightTopups.delete(lockedOrderId);
+    }
   }
 }

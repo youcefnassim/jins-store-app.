@@ -98,12 +98,12 @@ export async function POST(request: NextRequest) {
     const pointsToAward = Math.floor(price * 0.1);
 
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    let userId = user.id;
+    let userId: string | null = user.id;
     if (!UUID_REGEX.test(userId)) {
       userId = await resolveAdminUuid(user.email || '');
     }
 
-    if (user.email) {
+    if (userId && user.email) {
       try {
         await admin.from('profiles').upsert(
           { id: userId, email: user.email },

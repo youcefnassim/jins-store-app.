@@ -1,143 +1,224 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { timingSafeEqual } from 'crypto';
-import { AUTH_COOKIE, ADMIN_SESSION_COOKIE, authCookieOptions, createAdminToken, getSupabaseAnon, getSupabaseAdmin } from '@/lib/supabase/server';
-import { checkRateLimit } from '@/lib/rateLimit';
+import {
+  AUTH_COOKIE,
+  ADMIN_SESSION_COOKIE,
+  REFRESH_COOKIE,
+  DEFAULT_ADMIN_SESSION_TTL_SECONDS,
+  adminJson,
+  authCookieOptions,
+  createAdminToken,
+  getConfiguredAdminEmails,
+  getAdminSigningSecret,
+  getSupabaseAdmin,
+  getSupabaseAnon,
+  hasServiceRoleKey,
+  isStrongSecret,
+  verifySameOrigin,
+} from '@/lib/supabase/server';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { logAdminAction } from '@/lib/supabase/audit';
 
 export const dynamic = 'force-dynamic';
 
-const MASTER_PASSWORD = process.env.ADMIN_MASTER_PASSWORD || 'JinStore2026!';
-
-function safeMatchesMasterPassword(input: string): boolean {
+function safeMatchesMasterPassword(input: string, configuredMaster: string): boolean {
   const a = Buffer.from(input, 'utf8');
-  const b = Buffer.from(MASTER_PASSWORD, 'utf8');
+  const b = Buffer.from(configuredMaster, 'utf8');
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }
 
 export async function POST(request: NextRequest) {
-  const rateLimitResponse = checkRateLimit(request, {
-    limit: 5,
-    windowMs: 15 * 60 * 1000,
-    keyPrefix: 'admin_login',
-  });
-  if (rateLimitResponse) return rateLimitResponse;
-
-  if (!process.env.ADMIN_MASTER_PASSWORD && process.env.NODE_ENV === 'production') {
-    console.warn('[Security] ADMIN_MASTER_PASSWORD is using the default fallback in production. Set ADMIN_MASTER_PASSWORD in environment variables.');
+  if (!verifySameOrigin(request)) {
+    return adminJson({ error: 'Requête cross-origin refusée.' }, 403);
   }
 
-  try {
-    const { email, password } = await request.json();
+  const contentType = request.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    return adminJson({ error: 'Content-Type application/json requis.' }, 415);
+  }
 
-    if (!email || !password) {
-      return NextResponse.json({ error: 'Email et mot de passe requis' }, { status: 400 });
+  // 1. Strict IP rate limit
+  const ipLimitResponse = checkRateLimit(request, {
+    limit: 5,
+    windowMs: 15 * 60 * 1000,
+    keyPrefix: 'admin_login_ip',
+  });
+  if (ipLimitResponse) return ipLimitResponse;
+
+  const clientIp = getClientIp(request);
+  const userAgent = request.headers.get('user-agent');
+
+  try {
+    const body = await request.json();
+    if (typeof body?.email !== 'string' || typeof body?.password !== 'string') {
+      return adminJson({ error: 'Email et mot de passe valides requis' }, 400);
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanPassword = String(password).trim();
+    const cleanEmail = body.email.trim().toLowerCase();
+    const rawPassword = body.password;
+
+    if (!cleanEmail || !rawPassword || cleanEmail.length > 200 || rawPassword.length > 500) {
+      return adminJson({ error: 'Email et mot de passe requis' }, 400);
+    }
+
+    // 2. Per-email rate limit (blocks distributed brute-force across IPs)
+    const emailLimitResponse = checkRateLimit(request, {
+      limit: 5,
+      windowMs: 15 * 60 * 1000,
+      keyPrefix: 'admin_login_email',
+      identifier: cleanEmail,
+    });
+    if (emailLimitResponse) return emailLimitResponse;
+
     const supabaseAnon = getSupabaseAnon();
     const supabaseAdmin = getSupabaseAdmin();
-
-    const adminEmails = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || 'ramziotaku1@gmail.com,youcefnassim60@gmail.com,admin@jins-store.com')
-      .toLowerCase()
-      .split(',')
-      .map((e) => e.trim())
-      .filter(Boolean);
-
+    const adminEmails = getConfiguredAdminEmails();
     const isEnvAdmin = adminEmails.includes(cleanEmail);
 
-    // A. Check if Master Password is used for a configured admin
-    if (safeMatchesMasterPassword(cleanPassword) && isEnvAdmin) {
-      const adminToken = createAdminToken(cleanEmail);
-      let userId: string = cleanEmail;
+    // A. Master Password authentication — enabled ONLY when strongly configured in env vars (zero hardcoded fallback)
+    const configuredMaster = process.env.ADMIN_MASTER_PASSWORD;
+    const hasSigningSecret = Boolean(getAdminSigningSecret());
 
-      const { data: profile } = await supabaseAdmin
-        .from('profiles')
-        .select('id, role')
-        .eq('email', cleanEmail)
-        .single();
+    if (
+      isStrongSecret(configuredMaster) &&
+      hasSigningSecret &&
+      isEnvAdmin &&
+      safeMatchesMasterPassword(rawPassword.trim(), configuredMaster.trim())
+    ) {
+      const adminToken = createAdminToken(cleanEmail, DEFAULT_ADMIN_SESSION_TTL_SECONDS);
+      let userId: string | null = null;
 
-      if (profile) {
-        userId = profile.id;
-        if (profile.role !== 'admin') {
-          try {
-            await supabaseAdmin.from('profiles').update({ role: 'admin' }).eq('id', profile.id);
-          } catch (e) {
-            console.warn('Could not update role:', e);
+      if (hasServiceRoleKey()) {
+        const { data: profile } = await supabaseAdmin
+          .from('profiles')
+          .select('id, role')
+          .eq('email', cleanEmail)
+          .maybeSingle();
+
+        if (profile?.id) {
+          userId = profile.id;
+          if (profile.role !== 'admin') {
+            try {
+              await supabaseAdmin.from('profiles').update({ role: 'admin' }).eq('id', profile.id);
+            } catch (e) {
+              console.warn('Could not update profile role:', e);
+            }
           }
         }
       }
 
-      const response = NextResponse.json({
+      await logAdminAction({
+        adminId: userId,
+        adminEmail: cleanEmail,
+        action: 'ADMIN_LOGIN_SUCCESS',
+        targetType: 'auth',
+        details: { method: 'master_password' },
+        ipAddress: clientIp,
+        userAgent,
+      });
+
+      const response = adminJson({
         success: true,
-        user: { id: userId, email: cleanEmail },
+        user: { id: userId || cleanEmail, email: cleanEmail },
         role: 'admin',
       });
 
-      // Set HMAC-signed admin session cookie (email:signature)
       response.cookies.set(
         ADMIN_SESSION_COOKIE,
         `${cleanEmail}:${adminToken}`,
-        authCookieOptions()
+        authCookieOptions(DEFAULT_ADMIN_SESSION_TTL_SECONDS)
       );
 
       return response;
     }
 
-    // B. Authenticate user via standard Supabase Auth
+    // B. Standard Supabase Auth (verified password + JWT + admin role check)
     const { data: authData, error: authError } = await supabaseAnon.auth.signInWithPassword({
       email: cleanEmail,
-      password: cleanPassword,
+      password: rawPassword,
     });
 
     if (authError || !authData.user) {
-      return NextResponse.json(
-        { error: 'Identifiants administrateur incorrects.' },
-        { status: 401 }
-      );
+      await logAdminAction({
+        adminEmail: cleanEmail,
+        action: 'ADMIN_LOGIN_FAILED',
+        targetType: 'auth',
+        details: { reason: 'invalid_credentials' },
+        ipAddress: clientIp,
+        userAgent,
+      });
+      return adminJson({ error: 'Identifiants administrateur incorrects.' }, 401);
     }
 
     const user = authData.user;
     const userId = user.id;
-    const userEmail = user.email || cleanEmail;
+    const userEmail = (user.email || cleanEmail).toLowerCase();
     const token = authData.session?.access_token || null;
+    const refreshToken = authData.session?.refresh_token || null;
 
-    // Check admin role
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
+    // Verify admin privilege from DB (preferring service-role client)
+    let dbRole: string | null = null;
+    if (hasServiceRoleKey()) {
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+      dbRole = profile?.role ?? null;
+    }
 
-    if (isEnvAdmin && profile?.role !== 'admin') {
+    if (isEnvAdmin && hasServiceRoleKey() && dbRole !== 'admin') {
       try {
         await supabaseAdmin.from('profiles').update({ role: 'admin' }).eq('id', user.id);
+        dbRole = 'admin';
       } catch (e) {
         console.warn('Could not update profile to admin:', e);
       }
     }
 
-    if (profile?.role !== 'admin' && !isEnvAdmin) {
-      return NextResponse.json(
+    if (dbRole !== 'admin' && !isEnvAdmin) {
+      await logAdminAction({
+        adminId: userId,
+        adminEmail: userEmail,
+        action: 'ADMIN_LOGIN_DENIED',
+        targetType: 'auth',
+        details: { reason: 'not_admin' },
+        ipAddress: clientIp,
+        userAgent,
+      });
+      return adminJson(
         { error: "Accès refusé. Ce compte n'a pas les privilèges administrateur." },
-        { status: 403 }
+        403
       );
     }
 
-    // Set secure auth cookie for regular Supabase auth
-    const response = NextResponse.json({
+    await logAdminAction({
+      adminId: userId,
+      adminEmail: userEmail,
+      action: 'ADMIN_LOGIN_SUCCESS',
+      targetType: 'auth',
+      details: { method: 'supabase_password' },
+      ipAddress: clientIp,
+      userAgent,
+    });
+
+    const response = adminJson({
       success: true,
       user: { id: userId, email: userEmail },
       role: 'admin',
     });
 
     if (token) {
-      response.cookies.set(AUTH_COOKIE, token, authCookieOptions());
+      response.cookies.set(AUTH_COOKIE, token, authCookieOptions(60 * 60 * 12));
+    }
+    if (refreshToken) {
+      response.cookies.set(REFRESH_COOKIE, refreshToken, authCookieOptions(60 * 60 * 24 * 7));
     }
 
     return response;
   } catch (err: unknown) {
     console.error('Admin login API error:', err);
-    return NextResponse.json({ error: 'Erreur lors de la connexion' }, { status: 500 });
+    return adminJson({ error: 'Erreur lors de la connexion' }, 500);
   }
 }

@@ -1,19 +1,22 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import {
+  adminJson,
   awardPointsOnce,
-  checkAdminAuth,
   getSupabaseAdmin,
+  guardAdminRequest,
 } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
+import { getClientIp } from '@/lib/rateLimit';
+import { isValidUuid, parseBoundedInt } from '@/lib/admin/validation';
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request);
+    if (guard.response) return guard.response;
 
     const { searchParams } = new URL(request.url);
-    const limit = Math.min(parseInt(searchParams.get('limit') || '100', 10), 200);
-    const page = Math.max(parseInt(searchParams.get('page') || '1', 10), 1);
+    const limit = parseBoundedInt(searchParams.get('limit') || 100, 1, 200) ?? 100;
+    const page = parseBoundedInt(searchParams.get('page') || 1, 1, 10000) ?? 1;
     const offset = (page - 1) * limit;
 
     const admin = getSupabaseAdmin();
@@ -25,17 +28,15 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Error fetching admin orders:', error);
-      return NextResponse.json({ error: 'Impossible de récupérer les commandes' }, { status: 500 });
+      return adminJson({ error: 'Impossible de récupérer les commandes' }, 500);
     }
 
-    // Enhance receipts with signed URLs where applicable (Fixes S4)
     const enhancedOrders = await Promise.all(
       (data || []).map(async (order) => {
         let signedReceiptUrl = order.receipt_url;
 
         if (order.receipt_url && !order.receipt_url.startsWith('chargily:')) {
           try {
-            // Check if it's a direct storage path (e.g., "userId/123.jpg") or contains /receipts/
             let storagePath = order.receipt_url;
             if (storagePath.includes('/receipts/')) {
               storagePath = storagePath.split('/receipts/').pop()?.split('?')[0] || storagePath;
@@ -44,13 +45,13 @@ export async function GET(request: NextRequest) {
             if (!storagePath.startsWith('http')) {
               const { data: signedData } = await admin.storage
                 .from('receipts')
-                .createSignedUrl(storagePath, 3600 * 24); // 24 hours
+                .createSignedUrl(storagePath, 3600);
               if (signedData?.signedUrl) {
                 signedReceiptUrl = signedData.signedUrl;
               }
             }
           } catch {
-            // Keep original receipt_url as fallback
+            // Keep original fallback
           }
         }
 
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest) {
       })
     );
 
-    return NextResponse.json({
+    return adminJson({
       orders: enhancedOrders,
       pagination: {
         page,
@@ -71,18 +72,24 @@ export async function GET(request: NextRequest) {
     });
   } catch (err: unknown) {
     console.error('Admin orders GET error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 60, windowMs: 60 * 1000, keyPrefix: 'admin_orders_mut' },
+    });
+    if (guard.response) return guard.response;
 
-    const { orderId, action } = await request.json();
-    if (!orderId || !['approve', 'reject'].includes(action)) {
-      return NextResponse.json({ error: 'Paramètres invalides' }, { status: 400 });
+    const body = await request.json();
+    const orderId = body?.orderId;
+    const action = body?.action;
+
+    if (!isValidUuid(orderId) || !['approve', 'reject'].includes(action)) {
+      return adminJson({ error: 'Paramètres invalides' }, 400);
     }
 
     const admin = getSupabaseAdmin();
@@ -93,40 +100,40 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (fetchError || !order) {
-      console.error('Admin order fetch error:', fetchError);
-      return NextResponse.json({ error: 'Commande introuvable' }, { status: 404 });
+      return adminJson({ error: 'Commande introuvable' }, 404);
     }
 
     if (order.status === 'completed' || order.status === 'rejected') {
-      return NextResponse.json({ error: 'Commande déjà traitée' }, { status: 400 });
+      return adminJson({ error: 'Commande déjà traitée' }, 409);
     }
 
     const newStatus = action === 'approve' ? 'completed' : 'rejected';
 
-    const { error: updateError } = await admin
+    // Atomic state guard prevents TOCTOU double-approval race conditions
+    const { data: updatedRows, error: updateError } = await admin
       .from('orders')
       .update({ status: newStatus })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .neq('status', 'completed')
+      .neq('status', 'rejected')
+      .select('id');
 
     if (updateError) {
       console.error('Error updating order status:', updateError);
-      return NextResponse.json({ error: 'Échec de la mise à jour de la commande' }, { status: 500 });
+      return adminJson({ error: 'Échec de la mise à jour de la commande' }, 500);
     }
 
-    // Award loyalty points atomically
+    if (!updatedRows || updatedRows.length === 0) {
+      return adminJson({ error: 'Cette commande vient d’être traitée par une autre requête.' }, 409);
+    }
+
     if (action === 'approve' && order.user_id) {
-      await awardPointsOnce(
-        admin,
-        order.id,
-        order.user_id,
-        order.points_to_award || 0
-      );
+      await awardPointsOnce(admin, order.id, order.user_id, order.points_to_award || 0);
     }
 
-    // Audit Log for the action (Fixes S10)
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: action === 'approve' ? 'APPROVE_ORDER' : 'REJECT_ORDER',
       targetType: 'orders',
       targetId: orderId,
@@ -136,11 +143,13 @@ export async function POST(request: NextRequest) {
         price: order.price,
         userId: order.user_id,
       },
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ success: true, status: newStatus });
+    return adminJson({ success: true, status: newStatus });
   } catch (err: unknown) {
     console.error('Admin orders POST error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }

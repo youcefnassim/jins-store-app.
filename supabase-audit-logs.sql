@@ -30,7 +30,7 @@ ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Service role insert audit_logs" ON public.audit_logs;
 CREATE POLICY "Service role insert audit_logs"
   ON public.audit_logs FOR INSERT
-  USING (auth.role() = 'service_role');
+  WITH CHECK (auth.role() = 'service_role');
 
 -- Admins can read their own logs
 DROP POLICY IF EXISTS "Admins read audit_logs" ON public.audit_logs;

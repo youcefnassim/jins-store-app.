@@ -68,12 +68,12 @@ export async function POST(request: NextRequest) {
     const admin = getSupabaseAdmin();
 
     // 3. Resolve user UUID & guarantee profile existence for foreign key
-    let userId = user.id;
+    let userId: string | null = user.id;
     if (!UUID_REGEX.test(userId)) {
       userId = await resolveAdminUuid(user.email || '');
     }
 
-    if (user.email) {
+    if (userId && user.email) {
       try {
         await admin.from('profiles').upsert(
           { id: userId, email: user.email },
@@ -200,7 +200,8 @@ export async function POST(request: NextRequest) {
       price = calculateFlexyTotal(price, feePercent).finalTotal;
     }
     const timestamp = Date.now();
-    const fileName = `${userId}/${timestamp}.${fileExtension}`;
+    const receiptOwnerFolder = userId || 'admin';
+    const fileName = `${receiptOwnerFolder}/${timestamp}.${fileExtension}`;
 
     const arrayBuffer = await receiptFile.arrayBuffer();
     const buffer = new Uint8Array(arrayBuffer);

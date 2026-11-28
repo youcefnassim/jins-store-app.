@@ -1,11 +1,19 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, getSupabaseAdmin, mapProfile } from '@/lib/supabase/server';
+import { NextRequest } from 'next/server';
+import {
+  adminJson,
+  getConfiguredAdminEmails,
+  getSupabaseAdmin,
+  guardAdminRequest,
+  mapProfile,
+} from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
+import { getClientIp } from '@/lib/rateLimit';
+import { isValidUuid } from '@/lib/admin/validation';
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request);
+    if (guard.response) return guard.response;
 
     const admin = getSupabaseAdmin();
     const { data, error } = await admin
@@ -15,7 +23,7 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Error fetching admin users:', error);
-      return NextResponse.json({ error: 'Impossible de charger les utilisateurs' }, { status: 500 });
+      return adminJson({ error: 'Impossible de charger les utilisateurs' }, 500);
     }
 
     const users = (data || []).map((row) => {
@@ -31,33 +39,58 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    return NextResponse.json({ users });
+    return adminJson({ users });
   } catch (err: unknown) {
     console.error('Unexpected admin users GET error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }
 
 export async function PATCH(request: NextRequest) {
   try {
-    const auth = await checkAdminAuth(request);
-    if (auth.error) return NextResponse.json({ error: auth.error }, { status: 401 });
+    const guard = await guardAdminRequest(request, {
+      requireJson: true,
+      rateLimit: { limit: 30, windowMs: 60 * 1000, keyPrefix: 'admin_users_patch' },
+    });
+    if (guard.response) return guard.response;
 
     const body = await request.json();
     const { userId, role } = body;
-    if (!userId || !['user', 'admin'].includes(role)) {
-      return NextResponse.json({ error: 'Paramètres invalides' }, { status: 400 });
+
+    if (!isValidUuid(userId) || !['user', 'admin'].includes(role)) {
+      return adminJson({ error: 'Paramètres invalides' }, 400);
     }
 
-    // Prevent accidental self-demotion lockout
-    if (auth.user?.id === userId && role !== 'admin') {
-      return NextResponse.json(
+    if (guard.user.id === userId && role !== 'admin') {
+      return adminJson(
         { error: 'Action interdite : vous ne pouvez pas révoquer votre propre rôle administrateur.' },
-        { status: 400 }
+        400
       );
     }
 
     const admin = getSupabaseAdmin();
+    const { data: targetProfile } = await admin
+      .from('profiles')
+      .select('id, email, role')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (!targetProfile) {
+      return adminJson({ error: 'Utilisateur introuvable' }, 404);
+    }
+
+    const configuredAdmins = getConfiguredAdminEmails();
+    if (
+      role !== 'admin' &&
+      targetProfile.email &&
+      configuredAdmins.includes(targetProfile.email.toLowerCase())
+    ) {
+      return adminJson(
+        { error: 'Impossible de révoquer un administrateur protégé par ADMIN_EMAILS.' },
+        400
+      );
+    }
+
     const { error } = await admin
       .from('profiles')
       .update({ role })
@@ -65,21 +98,23 @@ export async function PATCH(request: NextRequest) {
 
     if (error) {
       console.error('Error updating user role:', error);
-      return NextResponse.json({ error: 'Échec de la modification du rôle' }, { status: 500 });
+      return adminJson({ error: 'Échec de la modification du rôle' }, 500);
     }
 
     await logAdminAction({
-      adminId: auth.user!.id,
-      adminEmail: auth.user!.email || 'admin',
+      adminId: guard.user.id,
+      adminEmail: guard.user.email || 'admin',
       action: 'UPDATE_USER_ROLE',
       targetType: 'profiles',
       targetId: userId,
-      details: { newRole: role },
+      details: { targetEmail: targetProfile.email, previousRole: targetProfile.role, newRole: role },
+      ipAddress: getClientIp(request),
+      userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ success: true });
+    return adminJson({ success: true });
   } catch (err: unknown) {
     console.error('Unexpected admin users PATCH error:', err);
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return adminJson({ error: 'Erreur interne du serveur' }, 500);
   }
 }

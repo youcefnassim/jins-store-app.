@@ -4,43 +4,35 @@ import {
   ADMIN_SESSION_COOKIE,
   REFRESH_COOKIE,
   authCookieOptions,
+  getConfiguredAdminEmails,
   getSupabaseAnon,
   getSupabaseAdmin,
+  hasServiceRoleKey,
   mapProfile,
+  parseAdminSessionCookie,
   resolveAdminUuid,
   verifyAdminToken,
 } from '@/lib/supabase/server';
 
 export async function GET(request: NextRequest) {
   try {
-    const adminEmails = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || 'ramziotaku1@gmail.com,youcefnassim60@gmail.com,admin@jins-store.com')
-      .toLowerCase()
-      .split(',')
-      .map((e) => e.trim())
-      .filter(Boolean);
+    const adminEmails = getConfiguredAdminEmails();
 
     // 1. Check for HMAC-signed admin session cookie
-    const adminCookie = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
-    if (adminCookie) {
-      const colonIdx = adminCookie.indexOf(':');
-      if (colonIdx !== -1) {
-        const email = adminCookie.slice(0, colonIdx).toLowerCase();
-        const signature = adminCookie.slice(colonIdx + 1);
-        if (email && signature && verifyAdminToken(signature, email) && adminEmails.includes(email)) {
-          const realId = await resolveAdminUuid(email);
-          return NextResponse.json({
-            user: { id: realId, email },
-            profile: {
-              id: realId,
-              email,
-              name: 'Administrateur',
-              full_name: 'Administrateur',
-              role: 'admin',
-              points: 9999,
-            },
-          });
-        }
-      }
+    const parsedAdmin = parseAdminSessionCookie(request.cookies.get(ADMIN_SESSION_COOKIE)?.value);
+    if (parsedAdmin && adminEmails.includes(parsedAdmin.email) && verifyAdminToken(parsedAdmin.token, parsedAdmin.email)) {
+      const realId = await resolveAdminUuid(parsedAdmin.email);
+      return NextResponse.json({
+        user: { id: realId || parsedAdmin.email, email: parsedAdmin.email },
+        profile: {
+          id: realId || parsedAdmin.email,
+          email: parsedAdmin.email,
+          name: 'Administrateur',
+          full_name: 'Administrateur',
+          role: 'admin',
+          points: 9999,
+        },
+      });
     }
 
     const token = request.cookies.get(AUTH_COOKIE)?.value;
@@ -80,6 +72,7 @@ export async function GET(request: NextRequest) {
       const response = NextResponse.json({ user: null, profile: null });
       response.cookies.delete(AUTH_COOKIE);
       response.cookies.delete(REFRESH_COOKIE);
+      response.cookies.delete(ADMIN_SESSION_COOKIE);
       return response;
     }
 
@@ -91,57 +84,42 @@ export async function GET(request: NextRequest) {
         .from('profiles')
         .select('role, points, full_name, email')
         .eq('id', user.id)
-        .single();
+        .maybeSingle();
       profileRow = data;
     } catch {
       const { data } = await supabase
         .from('profiles')
         .select('role, points, full_name, email')
         .eq('id', user.id)
-        .single();
+        .maybeSingle();
       profileRow = data;
     }
 
     let profile = mapProfile(profileRow);
 
-    if (!profile) {
-      try {
-        const { data: created } = await supabaseAdmin
-          .from('profiles')
-          .upsert({
-            id: user.id,
-            email: user.email || '',
-            full_name: user.user_metadata?.full_name || '',
-            role: 'user',
-            points: 0,
-          })
-          .select('role, points, full_name, email')
-          .single();
-        profile = mapProfile(created);
-      } catch {
-        const { data: created } = await supabase
-          .from('profiles')
-          .upsert({
-            id: user.id,
-            email: user.email || '',
-            full_name: user.user_metadata?.full_name || '',
-            role: 'user',
-            points: 0,
-          })
-          .select('role, points, full_name, email')
-          .single();
-        profile = mapProfile(created);
-      }
+    if (!profile && hasServiceRoleKey()) {
+      const { data: created } = await supabaseAdmin
+        .from('profiles')
+        .upsert({
+          id: user.id,
+          email: user.email || '',
+          full_name: user.user_metadata?.full_name || '',
+          role: 'user',
+          points: 0,
+        })
+        .select('role, points, full_name, email')
+        .maybeSingle();
+      profile = mapProfile(created);
     }
 
     const isConfiguredAdmin = Boolean(user.email && adminEmails.includes(user.email.toLowerCase()));
 
     if (isConfiguredAdmin && profile && profile.role !== 'admin') {
       profile.role = 'admin';
-      try {
-        await supabaseAdmin.from('profiles').update({ role: 'admin' }).eq('id', user.id);
-      } catch {
-        await supabase.from('profiles').update({ role: 'admin' }).eq('id', user.id);
+      if (hasServiceRoleKey()) {
+        try {
+          await supabaseAdmin.from('profiles').update({ role: 'admin' }).eq('id', user.id);
+        } catch {}
       }
     }
 
