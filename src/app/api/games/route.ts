@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAnon } from '@/lib/supabase/server';
+import { resolveGameImageUrl } from '@/lib/supabase/database';
 
 export const revalidate = 60; // Cache for 60 seconds
 
@@ -16,20 +17,8 @@ export async function GET() {
       return NextResponse.json({ error: 'Impossible de charger les jeux' }, { status: 400 });
     }
 
-    // Format the response to match the frontend expectations
-    const LOCAL_FALLBACKS: Record<string, string> = {
-      'mobile-legends': '/images/games/mobile-legends.png',
-      'free-fire': '/images/games/free-fire.png',
-      'pubg-mobile': '/images/games/pubg-mobile.png',
-      'valorant': '/images/games/valorant.png',
-    };
-
     const formattedGames = (games || []).map(game => {
-      let resolvedImageUrl = game.image_url;
-      // Sanitize broken Pinterest links or missing images
-      if (!resolvedImageUrl || resolvedImageUrl.includes('pin.it')) {
-        resolvedImageUrl = LOCAL_FALLBACKS[game.slug] || resolvedImageUrl;
-      }
+      const resolvedImageUrl = resolveGameImageUrl(game.image_url, game.slug);
 
       return {
         ...game,

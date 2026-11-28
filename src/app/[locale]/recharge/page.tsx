@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 };
 
 import { getGameBySlug } from "@/lib/supabase/database";
+import { GameImage } from "@/components/ui/GameImage";
 
 export default async function RechargePage({
   params,
@@ -55,9 +56,11 @@ export default async function RechargePage({
             <div className="absolute inset-0 bg-radial-gradient from-transparent via-black/20 to-black/60 z-10" />
 
             {/* Foreground image: perfectly centered, 100% visible, never cut or cropped */}
-            <img 
-              src={game.image_url} 
-              alt={game.name || "Game Banner"} 
+            <GameImage
+              src={game.image_url}
+              slug={game.slug}
+              alt={game.name || "Game Banner"}
+              emoji={game.emoji}
               className="relative z-20 max-h-[85%] max-w-[90%] object-contain drop-shadow-[0_12px_30px_rgba(0,0,0,0.85)] transition-transform duration-500 hover:scale-105"
             />
           </div>

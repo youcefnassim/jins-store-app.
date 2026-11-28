@@ -197,9 +197,14 @@ export function GamesShowcase() {
               }
             }
 
-            // Reliable image resolution: prefer our local pristine images if external URL is invalid/pinterest
+            // Reliable image resolution: prefer local pristine images if external URL is invalid or CORP-blocked
             let resolvedImage = meta.image || "/images/games/mobile-legends.png";
-            if (g.image_url && !g.image_url.includes("pin.it") && (g.image_url.startsWith("http") || g.image_url.startsWith("/"))) {
+            if (
+              g.image_url &&
+              !g.image_url.includes("pin.it") &&
+              !g.image_url.includes("kinefelvai.com") &&
+              (g.image_url.startsWith("http") || g.image_url.startsWith("/"))
+            ) {
               resolvedImage = g.image_url;
             }
 
@@ -327,6 +332,7 @@ export function GamesShowcase() {
                             <img
                               src={game.image}
                               alt={game.name}
+                              referrerPolicy="no-referrer"
                               onError={(e) => {
                                 const target = e.currentTarget;
                                 if (target.src !== game.fallbackImage) {

@@ -9,6 +9,7 @@ import { Gamepad2, Search, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Tilt from "react-parallax-tilt";
 import { useTranslations } from "next-intl";
+import { GameImage } from "@/components/ui/GameImage";
 
 interface Game {
   id: string; // We'll use slug for the link
@@ -170,10 +171,12 @@ export default function GamesPage() {
                                     className="absolute inset-0 bg-cover bg-center blur-lg opacity-35 scale-125"
                                     style={{ backgroundImage: `url(${game.image_url})` }}
                                   />
-                                  <img 
-                                    src={game.image_url} 
-                                    alt={game.name} 
-                                    className="relative z-10 max-h-[80%] max-w-[85%] object-contain group-hover:scale-110 transition-transform duration-700 drop-shadow-md" 
+                                  <GameImage
+                                    src={game.image_url}
+                                    slug={game.id}
+                                    alt={game.name}
+                                    emoji={game.emoji}
+                                    className="relative z-10 max-h-[80%] max-w-[85%] object-contain group-hover:scale-110 transition-transform duration-700 drop-shadow-md"
                                   />
                                 </>
                               ) : (

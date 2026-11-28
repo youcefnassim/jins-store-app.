@@ -44,19 +44,24 @@ export type DbOrder = {
 // Games
 // ──────────────────────────────────────────────
 
-const LOCAL_GAME_IMAGE_FALLBACKS: Record<string, string> = {
+export const LOCAL_GAME_IMAGE_FALLBACKS: Record<string, string> = {
   'mobile-legends': '/images/games/mobile-legends.png',
   'free-fire': '/images/games/free-fire.png',
   'pubg-mobile': '/images/games/pubg-mobile.png',
   'valorant': '/images/games/valorant.png',
 };
 
+const BLOCKED_OR_HOTLINK_HOSTS = ['pin.it', 'pinterest.com/pin/', 'kinefelvai.com'];
+
 /**
- * Replaces missing or indirect webpage links (such as Pinterest pin.it URLs)
- * with local game assets so <img> requests never receive HTML blocked by CORB.
+ * Replaces missing, Pinterest HTML, or CORP same-origin blocked links
+ * with local game assets so <img> never breaks across origins.
  */
 export function resolveGameImageUrl(imageUrl: string | null | undefined, slug: string): string {
-  if (!imageUrl || imageUrl.includes('pin.it') || imageUrl.includes('pinterest.com/pin/')) {
+  const lower = (imageUrl || '').toLowerCase();
+  const isBlocked =
+    !imageUrl || BLOCKED_OR_HOTLINK_HOSTS.some((host) => lower.includes(host));
+  if (isBlocked) {
     return LOCAL_GAME_IMAGE_FALLBACKS[slug] || imageUrl || '/images/games/mobile-legends.png';
   }
   return imageUrl;

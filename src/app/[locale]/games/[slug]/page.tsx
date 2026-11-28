@@ -7,6 +7,7 @@ import { Link } from "@/i18n/routing";
 import { siteConfig } from "@/config/site";
 import { ArrowLeft, Copy, Flame, Gamepad2, HelpCircle, Info, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
+import { GameImage } from "@/components/ui/GameImage";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 interface GameDetailPageProps {
@@ -195,9 +196,11 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
                       style={{ backgroundImage: `url(${game.image_url})` }}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent z-10" />
-                    <img
+                    <GameImage
                       src={game.image_url}
+                      slug={game.slug}
                       alt={game.name}
+                      emoji={game.emoji}
                       className="relative z-10 max-h-[85%] max-w-[85%] object-contain group-hover:scale-105 transition-transform duration-500 drop-shadow-md"
                     />
                   </>
