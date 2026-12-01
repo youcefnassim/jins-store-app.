@@ -18,6 +18,8 @@ export async function POST(request: NextRequest) {
 
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
+    const rawFolder = formData.get('folder');
+    const folder = rawFolder === 'games' ? 'games' : '';
 
     if (!file) {
       return adminJson({ error: 'Aucun fichier fourni' }, 400);
@@ -35,7 +37,8 @@ export async function POST(request: NextRequest) {
       return adminJson({ error: 'Contenu binaire non reconnu comme une image valide' }, 400);
     }
 
-    const fileName = `${Date.now()}_${randomUUID()}.${magic.ext}`;
+    const baseName = `${Date.now()}_${randomUUID()}.${magic.ext}`;
+    const fileName = folder ? `${folder}/${baseName}` : baseName;
 
     const admin = getSupabaseAdmin();
     const { error: uploadError } = await admin.storage.from('banners').upload(fileName, buffer, {
@@ -58,10 +61,10 @@ export async function POST(request: NextRequest) {
     await logAdminAction({
       adminId: guard.user.id,
       adminEmail: guard.user.email || 'admin',
-      action: 'UPLOAD_BANNER_IMAGE',
+      action: folder === 'games' ? 'UPLOAD_GAME_IMAGE' : 'UPLOAD_BANNER_IMAGE',
       targetType: 'storage',
       targetId: fileName,
-      details: { size: file.size, mime: magic.mime },
+      details: { size: file.size, mime: magic.mime, folder: folder || 'banners' },
       ipAddress: getClientIp(request),
       userAgent: request.headers.get('user-agent'),
     });
