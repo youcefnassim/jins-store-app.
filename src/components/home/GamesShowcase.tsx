@@ -1,419 +1,579 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@/i18n/routing";
-import { motion } from "framer-motion";
-import Tilt from "react-parallax-tilt";
+import { motion, AnimatePresence } from "framer-motion";
 import { useTranslations, useLocale } from "next-intl";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 import {
-  Zap,
   ArrowRight,
-  Sparkles,
+  Eye,
   Gamepad2,
+  Star,
+  X,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GameImage } from "@/components/ui/GameImage";
+import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
+import { LOCAL_GAME_IMAGE_FALLBACKS, resolveGameImageUrl } from "@/lib/supabase/database";
+
+interface ShowcasePackage {
+  id?: string;
+  label: string;
+  price: number;
+  popular?: boolean;
+}
 
 interface GameCardData {
   id: string;
   slug: string;
   name: string;
+  emoji?: string | null;
+  category: string;
   currencyName: string;
   image: string;
-  fallbackImage: string;
   minPrice: number;
   tag: string;
-  promoBadge: string;
-  theme: {
-    accentGlow: string;
-    borderGradient: string;
-    badgeStyle: string;
-    buttonStyle: string;
-  };
+  hasPromo: boolean;
   link: string;
+  packages: ShowcasePackage[];
 }
 
-// Default curated games metadata with official high-converting assets
+interface ApiShowcaseGame {
+  id?: string;
+  slug: string;
+  name: string;
+  emoji?: string | null;
+  category?: string | null;
+  image_url?: string | null;
+  packages?: ShowcasePackage[];
+}
+
 const DEFAULT_GAMES_METADATA: Record<string, Partial<GameCardData>> = {
   "mobile-legends": {
     name: "Mobile Legends: Bang Bang",
+    emoji: "💎",
+    category: "Jeux",
     currencyName: "Diamants MLBB",
     image: "/images/games/mobile-legends.png",
-    fallbackImage: "/images/games/mobile-legends.png",
     minPrice: 190,
     tag: "tag_moba",
-    promoBadge: "promo_mlbb",
+    hasPromo: true,
     link: "/recharge?game=mobile-legends",
-    theme: {
-      accentGlow: "group-hover:shadow-[0_0_35px_rgba(59,130,246,0.5)]",
-      borderGradient: "group-hover:from-blue-500 group-hover:via-cyan-400 group-hover:to-indigo-500",
-      badgeStyle: "bg-blue-500/20 text-blue-300 border-blue-500/40",
-      buttonStyle: "bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 shadow-blue-500/25",
-    },
   },
   "free-fire": {
     name: "Free Fire",
-    currencyName: "Diamonds Free Fire",
+    emoji: "🔥",
+    category: "Jeux",
+    currencyName: "Diamants Free Fire",
     image: "/images/games/free-fire.png",
-    fallbackImage: "/images/games/free-fire.png",
     minPrice: 200,
     tag: "tag_br",
-    promoBadge: "promo_ff",
+    hasPromo: true,
     link: "/games/free-fire",
-    theme: {
-      accentGlow: "group-hover:shadow-[0_0_35px_rgba(249,115,22,0.5)]",
-      borderGradient: "group-hover:from-amber-500 group-hover:via-orange-500 group-hover:to-red-500",
-      badgeStyle: "bg-orange-500/20 text-orange-300 border-orange-500/40",
-      buttonStyle: "bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 shadow-orange-500/25",
-    },
   },
   "pubg-mobile": {
     name: "PUBG Mobile",
+    emoji: "🪖",
+    category: "Jeux",
     currencyName: "Unknown Cash (UC)",
     image: "/images/games/pubg-mobile.png",
-    fallbackImage: "/images/games/pubg-mobile.png",
     minPrice: 120,
     tag: "tag_survival",
-    promoBadge: "promo_pubg",
+    hasPromo: true,
     link: "/games/pubg-mobile",
-    theme: {
-      accentGlow: "group-hover:shadow-[0_0_35px_rgba(234,179,8,0.5)]",
-      borderGradient: "group-hover:from-yellow-400 group-hover:via-amber-500 group-hover:to-orange-500",
-      badgeStyle: "bg-amber-500/20 text-amber-300 border-amber-500/40",
-      buttonStyle: "bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 shadow-amber-500/25",
-    },
   },
   "valorant": {
     name: "Valorant",
-    currencyName: "Points Valorant (VP)",
+    emoji: "🎯",
+    category: "Jeux",
+    currencyName: "Valorant Points (VP)",
     image: "/images/games/valorant.png",
-    fallbackImage: "/images/games/valorant.png",
     minPrice: 450,
     tag: "tag_fps",
-    promoBadge: "promo_valorant",
+    hasPromo: false,
     link: "/games/valorant",
-    theme: {
-      accentGlow: "group-hover:shadow-[0_0_35px_rgba(244,63,94,0.5)]",
-      borderGradient: "group-hover:from-rose-500 group-hover:via-red-500 group-hover:to-pink-500",
-      badgeStyle: "bg-rose-500/20 text-rose-300 border-rose-500/40",
-      buttonStyle: "bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 shadow-rose-500/25",
-    },
+  },
+  "e-football-": {
+    name: "E football",
+    emoji: "⚽",
+    category: "Jeux",
+    currencyName: "eFootball Coins",
+    image: "",
+    minPrice: 300,
+    tag: "tag_sports",
+    hasPromo: false,
+    link: "/games/e-football-",
   },
 };
 
-const subscribeTouch = () => () => {};
-const getTouchSnapshot = () =>
-  typeof window !== "undefined" &&
-  (window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window);
+const INITIAL_GAMES: GameCardData[] = [
+  {
+    id: "mobile-legends",
+    slug: "mobile-legends",
+    name: "Mobile Legends: Bang Bang",
+    emoji: "💎",
+    category: "Jeux",
+    currencyName: "Diamants MLBB",
+    image: "/images/games/mobile-legends.png",
+    minPrice: 190,
+    tag: "tag_moba",
+    hasPromo: true,
+    link: "/recharge?game=mobile-legends",
+    packages: [],
+  },
+  {
+    id: "free-fire",
+    slug: "free-fire",
+    name: "Free Fire",
+    emoji: "🔥",
+    category: "Jeux",
+    currencyName: "Diamants Free Fire",
+    image: "/images/games/free-fire.png",
+    minPrice: 200,
+    tag: "tag_br",
+    hasPromo: true,
+    link: "/games/free-fire",
+    packages: [],
+  },
+  {
+    id: "pubg-mobile",
+    slug: "pubg-mobile",
+    name: "PUBG Mobile",
+    emoji: "🪖",
+    category: "Jeux",
+    currencyName: "Unknown Cash (UC)",
+    image: "/images/games/pubg-mobile.png",
+    minPrice: 120,
+    tag: "tag_survival",
+    hasPromo: true,
+    link: "/games/pubg-mobile",
+    packages: [],
+  },
+  {
+    id: "valorant",
+    slug: "valorant",
+    name: "Valorant",
+    emoji: "🎯",
+    category: "Jeux",
+    currencyName: "Valorant Points (VP)",
+    image: "/images/games/valorant.png",
+    minPrice: 450,
+    tag: "tag_fps",
+    hasPromo: false,
+    link: "/games/valorant",
+    packages: [],
+  },
+];
+
+function computeMinPaidPrice(packages: ShowcasePackage[] | undefined, fallback: number): number {
+  if (!packages || packages.length === 0) return fallback;
+  const paidPrices = packages.map((p) => p.price).filter((price) => Number.isFinite(price) && price > 0);
+  if (paidPrices.length > 0) return Math.min(...paidPrices);
+  return fallback;
+}
 
 export function GamesShowcase() {
   const t = useTranslations("GamesShowcase");
   const locale = useLocale();
   const isAr = locale === "ar";
   const { formatPrice } = useCurrencyStore();
-  const isTouchDevice = useSyncExternalStore(subscribeTouch, getTouchSnapshot, () => false);
 
-  const [games, setGames] = useState<GameCardData[]>([
-    {
-      id: "mobile-legends",
-      slug: "mobile-legends",
-      name: "Mobile Legends: Bang Bang",
-      currencyName: "Diamants MLBB",
-      image: "/images/games/mobile-legends.png",
-      fallbackImage: "/images/games/mobile-legends.png",
-      minPrice: 190,
-      tag: "tag_moba",
-      promoBadge: "promo_mlbb",
-      link: "/recharge?game=mobile-legends",
-      theme: DEFAULT_GAMES_METADATA["mobile-legends"].theme!,
-    },
-    {
-      id: "free-fire",
-      slug: "free-fire",
-      name: "Free Fire",
-      currencyName: "Diamonds Free Fire",
-      image: "/images/games/free-fire.png",
-      fallbackImage: "/images/games/free-fire.png",
-      minPrice: 200,
-      tag: "tag_br",
-      promoBadge: "promo_ff",
-      link: "/games/free-fire",
-      theme: DEFAULT_GAMES_METADATA["free-fire"].theme!,
-    },
-    {
-      id: "pubg-mobile",
-      slug: "pubg-mobile",
-      name: "PUBG Mobile",
-      currencyName: "Unknown Cash (UC)",
-      image: "/images/games/pubg-mobile.png",
-      fallbackImage: "/images/games/pubg-mobile.png",
-      minPrice: 120,
-      tag: "tag_survival",
-      promoBadge: "promo_pubg",
-      link: "/games/pubg-mobile",
-      theme: DEFAULT_GAMES_METADATA["pubg-mobile"].theme!,
-    },
-    {
-      id: "valorant",
-      slug: "valorant",
-      name: "Valorant",
-      currencyName: "Points Valorant (VP)",
-      image: "/images/games/valorant.png",
-      fallbackImage: "/images/games/valorant.png",
-      minPrice: 450,
-      tag: "tag_fps",
-      promoBadge: "promo_valorant",
-      link: "/games/valorant",
-      theme: DEFAULT_GAMES_METADATA["valorant"].theme!,
-    },
-  ]);
+  const [games, setGames] = useState<GameCardData[]>(INITIAL_GAMES);
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [quickViewGame, setQuickViewGame] = useState<GameCardData | null>(null);
 
-  // Sync with live DB games
   useEffect(() => {
+    let cancelled = false;
     async function loadDbGames() {
       try {
         const res = await fetch("/api/games");
         const data = await res.json();
-        if (Array.isArray(data.games) && data.games.length > 0) {
-          type ApiShowcaseGame = {
-            id?: string;
-            slug: string;
-            name: string;
-            image_url?: string | null;
-            packages?: Array<{ label: string; price: number }>;
-          };
+        if (!cancelled && Array.isArray(data.games) && data.games.length > 0) {
           const mapped: GameCardData[] = (data.games as ApiShowcaseGame[]).map((g) => {
-            const meta = DEFAULT_GAMES_METADATA[g.slug] || {};
-            const minPkgPrice = g.packages && g.packages.length > 0
-              ? Math.min(...g.packages.map((p) => p.price))
-              : (meta.minPrice || 150);
+            const normalizedKey = g.slug.includes("efootball") || g.slug.includes("e-football")
+              ? "e-football-"
+              : g.slug;
+            const meta = DEFAULT_GAMES_METADATA[normalizedKey] || {};
+            const packages = g.packages || [];
+            const minPrice = computeMinPaidPrice(packages, meta.minPrice || 150);
 
-            // Extract currency label
             let currName = meta.currencyName || "Crédits";
-            if (g.packages && g.packages.length > 0) {
-              const parts = g.packages[0].label.split(" ");
+            if (packages.length > 0) {
+              const parts = packages[0].label.split(" ");
               if (parts.length > 1) {
                 currName = parts.slice(1).join(" ");
               }
             }
 
-            // Reliable image resolution: prefer local pristine images if external URL is invalid or CORP-blocked
-            let resolvedImage = meta.image || "/images/games/mobile-legends.png";
-            if (
-              g.image_url &&
-              !g.image_url.includes("pin.it") &&
-              !g.image_url.includes("kinefelvai.com") &&
-              (g.image_url.startsWith("http") || g.image_url.startsWith("/"))
-            ) {
-              resolvedImage = g.image_url;
-            }
+            const resolved = resolveGameImageUrl(g.image_url, g.slug);
+            const fallbackImg = meta.image || LOCAL_GAME_IMAGE_FALLBACKS[g.slug] || "";
 
             return {
               id: g.id || g.slug,
               slug: g.slug,
               name: g.name,
+              emoji: g.emoji ?? meta.emoji ?? null,
+              category: g.category?.trim() || meta.category || "Jeux",
               currencyName: currName,
-              image: resolvedImage,
-              fallbackImage: meta.fallbackImage || "/images/games/mobile-legends.png",
-              minPrice: minPkgPrice,
-              tag: meta.tag || "tag_br",
-              promoBadge: meta.promoBadge || "instant_badge",
+              image: resolved || fallbackImg,
+              minPrice,
+              tag: meta.tag || "tag_catalog",
+              hasPromo: Boolean(meta.hasPromo ?? packages.some((p) => p.popular)),
               link: g.slug === "mobile-legends" ? "/recharge?game=mobile-legends" : `/games/${g.slug}`,
-              theme: meta.theme || {
-                accentGlow: "group-hover:shadow-[0_0_35px_rgba(168,85,247,0.45)]",
-                borderGradient: "group-hover:from-purple-500 group-hover:via-violet-400 group-hover:to-indigo-500",
-                badgeStyle: "bg-purple-500/20 text-purple-300 border-purple-500/40",
-                buttonStyle: "bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-purple-500/25",
-              },
+              packages,
             };
           });
 
           if (mapped.length > 0) {
-            setGames(mapped.slice(0, 4));
+            setGames(mapped);
           }
         }
-      } catch (err) {
-        // Fallback to initial games
+      } catch {
+        // Fallback already initialized
       }
     }
     loadDbGames();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  useEffect(() => {
+    if (!quickViewGame) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setQuickViewGame(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [quickViewGame]);
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(games.map((g) => g.category || "Jeux")));
+    return unique;
+  }, [games]);
+
+  const sections = useMemo(() => {
+    const visibleCategories = selectedCategory === "all"
+      ? categories
+      : categories.filter((c) => c === selectedCategory);
+    return visibleCategories.map((cat) => ({
+      category: cat,
+      items: games.filter((g) => (g.category || "Jeux") === cat),
+    }));
+  }, [categories, games, selectedCategory]);
+
   return (
-    <section className="py-10 sm:py-16 md:py-20 relative overflow-hidden">
-      {/* Dynamic Background Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[350px] bg-primary/10 rounded-full blur-[80px] pointer-events-none -z-10" />
-
-      <div className="container mx-auto px-3 sm:px-6 relative z-10">
-        {/* Section Header */}
-        <div className="flex flex-col items-center text-center max-w-3xl mx-auto mb-8 sm:mb-12">
-          <motion.h2
-            initial={{ opacity: 0, y: 15 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.5 }}
-            className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-3"
-          >
-            {t("title_part1")}{" "}
-            <span className="text-gradient">{t("title_part2")}</span>
-          </motion.h2>
-
-          <motion.p
-            initial={{ opacity: 0, y: 15 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.5, delay: 0.15 }}
-            className="text-sm sm:text-base md:text-lg text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed"
-          >
-            {t("subtitle")}
-          </motion.p>
-        </div>
-
-        {/* 2 by 2 Grid (Deux par deux) */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-6 max-w-4xl mx-auto">
-          {games.map((game, idx) => {
-            return (
-              <motion.div
-                key={game.slug}
-                initial={{ opacity: 0, y: 15 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.3, delay: idx * 0.05 }}
-                className="h-full"
+    <section id="offers" className="py-10 sm:py-14 md:py-16 relative overflow-hidden">
+      <div className="container mx-auto px-3 sm:px-6 max-w-7xl relative z-10">
+        {/* Top Quick Category Bar (shown automatically when catalog spans multiple categories) */}
+        {categories.length > 1 && (
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-8 sm:mb-10">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory("all")}
+              className={`px-4 py-2 rounded-md text-xs sm:text-sm font-bold uppercase tracking-wide transition-all ${
+                selectedCategory === "all"
+                  ? "bg-[#0097F4] text-white shadow-md shadow-sky-500/25"
+                  : "bg-white/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-[#0097F4]/50"
+              }`}
+            >
+              {t("filter_all")}
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-4 py-2 rounded-md text-xs sm:text-sm font-bold uppercase tracking-wide transition-all ${
+                  selectedCategory === cat
+                    ? "bg-[#0097F4] text-white shadow-md shadow-sky-500/25"
+                    : "bg-white/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-[#0097F4]/50"
+                }`}
               >
-                <Tilt
-                  tiltEnable={!isTouchDevice}
-                  glareEnable={!isTouchDevice}
-                  tiltMaxAngleX={6}
-                  tiltMaxAngleY={6}
-                  scale={isTouchDevice ? 1 : 1.02}
-                  transitionSpeed={2000}
-                  glareMaxOpacity={0.12}
-                  glareColor="#ffffff"
-                  glarePosition="all"
-                  glareBorderRadius="20px"
-                  className="h-full"
-                >
-                  <Link href={game.link} className="block h-full group">
-                    <div
-                      className={`relative h-full min-h-[340px] sm:min-h-[420px] rounded-2xl sm:rounded-3xl p-[2px] overflow-hidden transition-all duration-300 ${game.theme.accentGlow}`}
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Categorized Sections with Centered Bold Heading + Solid Accent Rule (tkstoredz.com layout) */}
+        <div className="space-y-12 sm:space-y-16">
+          {sections.map((section) => {
+            const headingLabel = categories.length === 1 && section.category === "Jeux"
+              ? t("section_heading")
+              : section.category;
+
+            return (
+              <div key={section.category}>
+                <div className="mb-6 sm:mb-8">
+                  <motion.h2
+                    initial={{ opacity: 0, y: 10 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.4 }}
+                    className="text-center text-2xl sm:text-3xl md:text-4xl font-extrabold uppercase tracking-[0.08em] text-[#0097F4] mb-3"
+                  >
+                    {headingLabel}
+                  </motion.h2>
+                  <div className="w-full h-[3px] sm:h-[4px] bg-[#0097F4] rounded-full" />
+                </div>
+
+                {/* 4-Column Desktop / 3-Column Tablet / 2-Column Mobile Grid */}
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-6">
+                  {section.items.map((game, idx) => (
+                    <motion.article
+                      key={game.slug}
+                      initial={{ opacity: 0, y: 14 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true }}
+                      transition={{ duration: 0.3, delay: idx * 0.04 }}
+                      className="group h-full flex flex-col rounded-xl bg-white/95 dark:bg-[#0d1222]/95 backdrop-blur-md border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm hover:shadow-xl hover:border-[#0097F4]/50 transition-all duration-300"
                     >
-                      {/* Animated Neon Gradient Border on Hover */}
-                      <div
-                        className={`absolute inset-0 bg-gradient-to-br from-white/10 via-white/5 to-white/10 ${game.theme.borderGradient} transition-all duration-300 opacity-60 group-hover:opacity-100`}
-                      />
-
-                      {/* Inner Card Container */}
-                      <div className="relative h-full w-full bg-slate-900/90 dark:bg-[#0b0e1b]/95 backdrop-blur-md rounded-[18px] sm:rounded-[22px] overflow-hidden flex flex-col justify-between p-3 sm:p-5 border border-white/10">
-                        {/* Ambient Image Backdrop with Blur */}
-                        <div
-                          className="absolute inset-0 bg-cover bg-center opacity-25 group-hover:opacity-35 scale-110 blur-sm transition-transform duration-500 ease-out pointer-events-none"
-                          style={{ backgroundImage: `url(${game.image})` }}
-                        />
-
-                        {/* Top Card Badges */}
-                        <div className="relative z-10 flex items-center justify-between gap-1.5">
-                          <span
-                            className={`px-2 py-0.5 sm:px-3 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-bold tracking-wide uppercase border backdrop-blur-md truncate ${game.theme.badgeStyle}`}
-                          >
-                            {t(game.tag as Parameters<typeof t>[0])}
-                          </span>
-
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-black/40 border border-white/15 text-[9px] sm:text-[11px] font-semibold text-amber-300 backdrop-blur-md shrink-0">
-                            <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-300 animate-pulse text-amber-300" />
-                            <span className="hidden xs:inline">{t("instant_delivery")}</span>
-                            <span className="xs:hidden">1-5 min</span>
-                          </span>
-                        </div>
-
-                        {/* Game Artwork Hero Section */}
-                        <div className="relative z-10 flex-1 flex flex-col items-center justify-center my-2 sm:my-4">
-                          <div className="relative w-full h-24 sm:h-36 flex items-center justify-center">
-                            <img
+                      {/* Clean Boxed Poster Artwork Zone */}
+                      <div className="relative aspect-[4/4.2] w-full overflow-hidden bg-slate-950 rounded-t-[10px]">
+                        <Link
+                          href={game.link}
+                          className="block w-full h-full relative"
+                          aria-label={game.name}
+                        >
+                          {game.image ? (
+                            <div
+                              className="absolute inset-0 bg-cover bg-center opacity-30 blur-md scale-110 pointer-events-none"
+                              style={{ backgroundImage: `url(${game.image})` }}
+                            />
+                          ) : null}
+                          <div className="relative z-10 w-full h-full flex items-center justify-center p-3 sm:p-4">
+                            <GameImage
                               src={game.image}
+                              slug={game.slug}
                               alt={game.name}
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                const target = e.currentTarget;
-                                if (target.src !== game.fallbackImage) {
-                                  target.src = game.fallbackImage;
-                                }
-                              }}
-                              className="max-h-20 sm:max-h-32 max-w-[90%] object-contain drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] group-hover:scale-110 group-hover:-translate-y-1.5 transition-transform duration-500 ease-out"
+                              emoji={game.emoji}
+                              className="max-h-full max-w-full object-contain rounded-lg drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)] group-hover:scale-105 transition-transform duration-300 ease-out"
                             />
                           </div>
+                        </Link>
 
-                          {/* Floating Promotional Offer Pill */}
-                          <div className="mt-2 px-2.5 py-0.5 sm:px-3.5 sm:py-1 rounded-full bg-white/10 dark:bg-white/5 border border-white/20 text-white text-[9px] sm:text-[11px] font-bold tracking-wide flex items-center gap-1 sm:gap-1.5 backdrop-blur-md shadow-sm group-hover:border-primary/50 transition-colors max-w-full">
-                            <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400 shrink-0" />
-                            <span className="truncate">{t(game.promoBadge as Parameters<typeof t>[0])}</span>
+                        {/* Top-Left Square PROMO Badge */}
+                        {game.hasPromo && (
+                          <span className="pointer-events-none absolute top-2.5 left-2.5 rtl:left-auto rtl:right-2.5 z-20 px-2 py-0.5 rounded-[3px] bg-rose-600 text-white text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider shadow">
+                            {t("promo_badge")}
+                          </span>
+                        )}
+
+                        {/* Top-Right Compact Instant Pill */}
+                        <span className="pointer-events-none absolute top-2.5 right-2.5 rtl:right-auto rtl:left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-semibold text-amber-300 backdrop-blur-sm">
+                          <Zap className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
+                          <span>1-5 min</span>
+                        </span>
+
+                        {/* Desktop Hover Mask Action Bar */}
+                        {game.packages.length > 0 && (
+                          <div className="hidden sm:flex items-center justify-between gap-2 absolute inset-x-0 bottom-0 z-20 px-3 py-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 translate-y-full group-hover:translate-y-0 transition-transform duration-200">
+                            <Link
+                              href={game.link}
+                              className="text-xs font-bold text-slate-900 dark:text-white hover:text-[#0097F4] truncate"
+                            >
+                              {t("recharge_btn")}
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => setQuickViewGame(game)}
+                              title={t("quick_view")}
+                              aria-label={`${t("quick_view")} - ${game.name}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-[#0097F4] hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{t("quick_view")}</span>
+                            </button>
                           </div>
+                        )}
+                      </div>
+
+                      {/* Structured Info Stack Below Image */}
+                      <div className="flex-1 flex flex-col items-center text-center px-2.5 pt-2.5 pb-3 sm:px-4 sm:pt-3.5 sm:pb-4">
+                        {/* Category Label */}
+                        <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 truncate max-w-full">
+                          {t(game.tag as Parameters<typeof t>[0])}
+                        </span>
+
+                        {/* Bold Uppercase Title */}
+                        <h3 className="w-full mb-1">
+                          <Link
+                            href={game.link}
+                            className="block font-extrabold uppercase tracking-tight text-xs sm:text-base md:text-[17px] text-slate-900 dark:text-white group-hover:text-[#0097F4] transition-colors line-clamp-1"
+                          >
+                            {game.name}
+                          </Link>
+                        </h3>
+
+                        {/* 5-Star Rating Row */}
+                        <div
+                          className="flex items-center justify-center gap-0.5 mb-1.5"
+                          aria-label="5 / 5"
+                        >
+                          {Array.from({ length: 5 }).map((_, starIdx) => (
+                            <Star
+                              key={starIdx}
+                              className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400 fill-amber-400"
+                            />
+                          ))}
                         </div>
 
-                        {/* Bottom Info & Action CTA */}
-                        <div className="relative z-10 pt-2.5 sm:pt-3.5 border-t border-white/10 flex flex-col gap-2 sm:gap-3">
-                          <div className="flex items-start justify-between gap-1.5">
-                            <div className="min-w-0 flex-1">
-                              <h3 className="font-extrabold text-white text-xs sm:text-base md:text-lg tracking-tight truncate group-hover:text-primary transition-colors">
-                                {game.name}
-                              </h3>
-                              <p className="text-[10px] sm:text-xs text-slate-400 font-medium truncate mt-0.5">
-                                {game.currencyName}
-                              </p>
-                            </div>
-                            <div className="text-right rtl:text-left shrink-0">
-                              <span className="block text-[8px] sm:text-[10px] text-slate-400 font-medium">
-                                {t("from_price")}
-                              </span>
-                              <span className="text-xs sm:text-sm md:text-base font-extrabold text-emerald-400 font-mono tracking-tight">
-                                {formatPrice(game.minPrice)}
-                              </span>
-                            </div>
-                          </div>
+                        {/* Bold Emerald Green Price (#27AE60) */}
+                        <div className="mb-2.5 sm:mb-3">
+                          <span className="block text-[9px] sm:text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                            {t("from_price")}
+                          </span>
+                          <span className="text-sm sm:text-lg md:text-xl font-extrabold text-[#16a34a] dark:text-[#27AE60] tracking-tight tabular-nums">
+                            {formatPrice(game.minPrice)}
+                          </span>
+                        </div>
 
-                          {/* Action Button */}
-                          <div
-                            className={`w-full py-2 sm:py-2.5 px-2.5 sm:px-4 rounded-xl text-white text-[11px] sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 shadow-lg transition-all duration-300 group-hover:shadow-xl ${game.theme.buttonStyle}`}
+                        {/* Full-Width Solid Primary CTA Pinned to Bottom */}
+                        <div className="w-full mt-auto">
+                          <Link
+                            href={game.link}
+                            className="w-full h-9 sm:h-10 px-3 rounded-[4px] bg-[#0097F4] hover:bg-[#0072F4] text-white text-[11px] sm:text-[13px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm hover:shadow-md hover:shadow-sky-500/25 transition-all duration-200"
                           >
-                            <span>{t("recharge_btn")}</span>
+                            <span className="truncate">{t("recharge_btn")}</span>
                             <ArrowRight
-                              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 group-hover:translate-x-1 ${
-                                isAr ? "rtl:rotate-180 rtl:group-hover:-translate-x-1" : ""
+                              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${
+                                isAr ? "rtl:rotate-180 rtl:group-hover:-translate-x-0.5" : ""
                               }`}
                             />
-                          </div>
+                          </Link>
                         </div>
                       </div>
-                    </div>
-                  </Link>
-                </Tilt>
-              </motion.div>
+                    </motion.article>
+                  ))}
+                </div>
+              </div>
             );
           })}
         </div>
 
-        {/* Bottom Banner to Explore All Games */}
+        {/* Bottom CTA to Full Catalog */}
         <motion.div
-          initial={{ opacity: 0, y: 15 }}
+          initial={{ opacity: 0, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.5, delay: 0.3 }}
+          transition={{ duration: 0.4, delay: 0.2 }}
           className="mt-8 sm:mt-12 text-center"
         >
           <Button
             asChild
             variant="outline"
             size="lg"
-            className="rounded-full px-6 sm:px-8 py-5 sm:py-6 h-auto text-xs sm:text-base font-bold bg-white/5 hover:bg-white/10 border-slate-300 dark:border-white/15 text-slate-900 dark:text-white shadow-md hover:shadow-lg transition-all gap-2 sm:gap-3"
+            className="rounded-full px-6 sm:px-8 py-4 sm:py-5 h-auto text-xs sm:text-sm font-bold uppercase tracking-wider bg-white/80 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border-slate-300 dark:border-white/15 text-slate-900 dark:text-white shadow-sm transition-all gap-2"
           >
             <Link href="/games">
-              <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
+              <Gamepad2 className="w-4 h-4 text-[#0097F4]" />
               <span>{t("view_all_games")}</span>
-              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-primary rtl:rotate-180" />
+              <ArrowRight className="w-3.5 h-3.5 text-[#0097F4] rtl:rotate-180" />
             </Link>
           </Button>
         </motion.div>
       </div>
+
+      {/* Quick View Packages Modal */}
+      <AnimatePresence>
+        {quickViewGame && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setQuickViewGame(null)}
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={quickViewGame.name}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#0f1629] border border-slate-200 dark:border-white/15 shadow-2xl overflow-hidden"
+            >
+              <div className="flex items-center justify-between gap-3 p-4 border-b border-slate-200 dark:border-white/10">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-lg overflow-hidden bg-slate-950 shrink-0 flex items-center justify-center p-1">
+                    <GameImage
+                      src={quickViewGame.image}
+                      slug={quickViewGame.slug}
+                      alt={quickViewGame.name}
+                      emoji={quickViewGame.emoji}
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold uppercase text-base text-slate-900 dark:text-white truncate">
+                      {quickViewGame.name}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {t("available_packs")} • 1-5 min
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQuickViewGame(null)}
+                  aria-label={t("close")}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 max-h-[55vh] overflow-y-auto space-y-2">
+                {quickViewGame.packages.map((pkg, idx) => (
+                  <Link
+                    key={pkg.id || `${pkg.label}-${idx}`}
+                    href={quickViewGame.link}
+                    onClick={() => setQuickViewGame(null)}
+                    className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 hover:border-[#0097F4]/60 transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PackageCurrencyIcon
+                        gameSlug={quickViewGame.slug}
+                        gameName={quickViewGame.name}
+                        gameImageUrl={quickViewGame.image}
+                        amount={pkg.label}
+                        index={idx}
+                        size="sm"
+                      />
+                      <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                        {pkg.label}
+                      </span>
+                      {pkg.popular && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] font-bold uppercase shrink-0">
+                          {t("popular")}
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-extrabold text-sm text-[#16a34a] dark:text-[#27AE60] shrink-0 tabular-nums">
+                      {pkg.price > 0 ? formatPrice(pkg.price) : t("popular")}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+
+              <div className="p-4 border-t border-slate-200 dark:border-white/10">
+                <Link
+                  href={quickViewGame.link}
+                  onClick={() => setQuickViewGame(null)}
+                  className="w-full h-10 rounded-[6px] bg-[#0097F4] hover:bg-[#0072F4] text-white text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>{t("recharge_btn")}</span>
+                  <ArrowRight className={`w-4 h-4 ${isAr ? "rtl:rotate-180" : ""}`} />
+                </Link>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
