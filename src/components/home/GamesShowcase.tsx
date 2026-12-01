@@ -220,7 +220,7 @@ export function GamesShowcase() {
               image: resolved || fallbackImg,
               minPrice,
               tag: meta.tag || "tag_catalog",
-              hasPromo: Boolean(meta.hasPromo ?? packages.some((p) => p.popular)),
+              hasPromo: packages.some((p) => p.popular) || Boolean(meta.hasPromo),
               link: g.slug === "mobile-legends" ? "/recharge?game=mobile-legends" : `/games/${g.slug}`,
               packages,
             };

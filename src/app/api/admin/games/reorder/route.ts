@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getClientIp } from '@/lib/rateLimit';
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidatePath('/api/games');
     return adminJson({ success: true });
   } catch (err: unknown) {
     console.error('Unexpected games reorder error:', err);

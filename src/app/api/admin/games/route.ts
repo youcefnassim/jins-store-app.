@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getClientIp } from '@/lib/rateLimit';
@@ -53,7 +54,9 @@ export async function POST(request: NextRequest) {
         label: string;
         price: number;
         cost_usd?: number;
-        provider_code?: string;
+        provider_code?: string | null;
+        active?: boolean;
+        popular?: boolean;
       };
       const validPackages = (packages as NewPkgInput[])
         .filter((pkg) => {
@@ -69,15 +72,19 @@ export async function POST(request: NextRequest) {
             typeof pkg.provider_code === 'string' && pkg.provider_code.trim()
               ? pkg.provider_code.trim().slice(0, 80)
               : null,
+          active: pkg.active !== false,
+          popular: pkg.popular === true,
         }));
 
       if (validPackages.length > 0) {
         const { error: pkgError } = await admin.from('game_packages').insert(validPackages);
         if (pkgError) {
-          const basicPackages = validPackages.map(({ game_id, label, price }) => ({
+          const basicPackages = validPackages.map(({ game_id, label, price, active, popular }) => ({
             game_id,
             label,
             price,
+            active,
+            popular,
           }));
           const retry = await admin.from('game_packages').insert(basicPackages);
           if (retry.error) {
@@ -100,6 +107,7 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidatePath('/api/games');
     return adminJson({ success: true, game, schemaMigrationNeeded });
   } catch (err: unknown) {
     console.error('Unexpected game POST error:', err);
@@ -139,6 +147,7 @@ export async function DELETE(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidatePath('/api/games');
     return adminJson({ success: true });
   } catch (err: unknown) {
     console.error('Unexpected game DELETE error:', err);
@@ -279,6 +288,7 @@ export async function PUT(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidatePath('/api/games');
     return adminJson({ success: true, schemaMigrationNeeded });
   } catch (err: unknown) {
     console.error('Unexpected game PUT error:', err);

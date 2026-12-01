@@ -1,12 +1,29 @@
 "use client";
 
-import { Gamepad2, Info, Plus, Trash2, Loader2, X, GripVertical, ListOrdered, Save, Coins, TrendingUp } from "lucide-react";
+import {
+  Coins,
+  Eye,
+  Gamepad2,
+  GripVertical,
+  Info,
+  ListOrdered,
+  Loader2,
+  Pencil,
+  Plus,
+  Save,
+  Star,
+  Trash2,
+  TrendingUp,
+  X,
+} from "lucide-react";
 import { Reorder } from "framer-motion";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { GameImage } from "@/components/ui/GameImage";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 
 interface GamePackage {
@@ -15,6 +32,7 @@ interface GamePackage {
   price: number;
   cost_usd?: number;
   provider_code?: string;
+  popular?: boolean;
 }
 
 interface Game {
@@ -28,9 +46,371 @@ interface Game {
   packages: GamePackage[];
 }
 
+interface GameFormState {
+  name: string;
+  slug: string;
+  emoji: string;
+  image_url: string;
+  category: string;
+  sort_order: number;
+}
+
+const CATEGORY_PRESETS = ["Jeux", "Abonnements", "Cartes Cadeaux", "IPTV", "Logiciels"];
+
+const EMPTY_GAME_FORM: GameFormState = {
+  name: "",
+  slug: "",
+  emoji: "🎮",
+  image_url: "",
+  category: "Jeux",
+  sort_order: 0,
+};
+
+function computeMinPaidPrice(packages: GamePackage[] | undefined): number | null {
+  if (!packages || packages.length === 0) return null;
+  const paid = packages.map((p) => p.price).filter((price) => Number.isFinite(price) && price > 0);
+  return paid.length > 0 ? Math.min(...paid) : 0;
+}
+
+interface GameFormModalProps {
+  mode: "create" | "edit";
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  game: GameFormState;
+  setGame: React.Dispatch<React.SetStateAction<GameFormState>>;
+  packages: GamePackage[];
+  setPackages: React.Dispatch<React.SetStateAction<GamePackage[]>>;
+  usdRate: number;
+  submitting: boolean;
+  onSubmit: (e: React.FormEvent) => void;
+}
+
+/** Shared modal form for creating or updating a storefront game and its pricing packages. */
+function GameFormModal({
+  mode,
+  open,
+  onOpenChange,
+  game,
+  setGame,
+  packages,
+  setPackages,
+  usdRate,
+  submitting,
+  onSubmit,
+}: GameFormModalProps) {
+  const isEdit = mode === "edit";
+
+  const updatePkg = (index: number, field: keyof GamePackage, value: string | number | boolean) => {
+    setPackages((prev) => prev.map((pkg, i) => (i === index ? { ...pkg, [field]: value } : pkg)));
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="bg-[#0a0c14] border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] text-white sm:max-w-[740px] sm:rounded-3xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto overflow-x-hidden">
+        <DialogHeader className="mb-6">
+          <div
+            className={`w-12 h-12 rounded-xl flex items-center justify-center shadow-lg mb-4 ${
+              isEdit
+                ? "bg-gradient-to-br from-[#0097F4] to-cyan-600 shadow-sky-500/30"
+                : "bg-gradient-to-br from-primary to-purple-600 shadow-primary/30"
+            }`}
+          >
+            <Gamepad2 className="w-6 h-6 text-white" />
+          </div>
+          <DialogTitle className="text-2xl font-bold tracking-tight">
+            {isEdit ? "Modifier le jeu" : "Nouveau Jeu"}
+          </DialogTitle>
+          <p className="text-sm text-slate-400">
+            {isEdit
+              ? "Modifiez la fiche, la catégorie d'accueil, l'image et les packs promotionnels."
+              : "Ajoutez un produit et organisez sa catégorie et ses packs sur l'accueil."}
+          </p>
+        </DialogHeader>
+
+        <form onSubmit={onSubmit} className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
+                Nom du produit / jeu
+              </label>
+              <Input
+                required
+                value={game.name}
+                onChange={(e) => setGame({ ...game, name: e.target.value })}
+                className="h-11 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600"
+                placeholder="ex: Mobile Legends"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
+                Slug (URL)
+              </label>
+              <Input
+                required
+                value={game.slug}
+                onChange={(e) =>
+                  setGame({ ...game, slug: e.target.value.toLowerCase().replace(/\s+/g, "-") })
+                }
+                className="h-11 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600"
+                placeholder="ex: mobile-legends"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-end">
+            <div className="sm:col-span-3">
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
+                Émoji
+              </label>
+              <Input
+                required
+                value={game.emoji}
+                onChange={(e) => setGame({ ...game, emoji: e.target.value })}
+                className="h-11 bg-black/40 border-white/10 rounded-xl text-white text-center text-lg"
+                placeholder="💎"
+              />
+            </div>
+            <div className="sm:col-span-7">
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
+                URL de l&apos;image (Couverture)
+              </label>
+              <Input
+                value={game.image_url}
+                onChange={(e) => setGame({ ...game, image_url: e.target.value })}
+                className="h-11 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600"
+                placeholder="/images/games/mobile-legends.png"
+              />
+            </div>
+            <div className="sm:col-span-2 flex justify-start sm:justify-end">
+              <div
+                className="w-14 h-14 rounded-xl bg-slate-950 border border-white/15 overflow-hidden flex items-center justify-center p-1 shrink-0"
+                title="Aperçu en direct"
+              >
+                <GameImage
+                  key={`${game.slug}-${game.image_url}`}
+                  src={game.image_url}
+                  slug={game.slug || "preview"}
+                  alt={game.name || "Aperçu"}
+                  emoji={game.emoji}
+                  className="max-w-full max-h-full object-contain"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
+                Catégorie (Section sur l&apos;Accueil)
+              </label>
+              <Input
+                required
+                value={game.category}
+                onChange={(e) => setGame({ ...game, category: e.target.value })}
+                className="h-11 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600"
+                placeholder="ex: Jeux, Abonnements, Cartes Cadeaux..."
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {CATEGORY_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setGame({ ...game, category: preset })}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
+                      game.category === preset
+                        ? "bg-[#0097F4]/20 text-[#0097F4] border-[#0097F4]/40"
+                        : "bg-white/5 text-slate-400 border-white/10 hover:text-white"
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
+                Ordre d&apos;affichage (0, 1, 2...)
+              </label>
+              <Input
+                required
+                type="number"
+                value={Number.isNaN(game.sort_order) ? 0 : game.sort_order}
+                onChange={(e) => setGame({ ...game, sort_order: parseInt(e.target.value, 10) || 0 })}
+                className="h-11 bg-black/40 border-white/10 rounded-xl text-white"
+                placeholder="0"
+              />
+            </div>
+          </div>
+
+          <div className="pt-5 border-t border-white/10 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-lg text-white">Packs de prix</h3>
+                <p className="text-xs text-slate-400">
+                  Activez ★ Promo/Populaire sur un pack pour afficher le badge PROMO sur la carte d&apos;accueil.
+                </p>
+              </div>
+              <Button
+                type="button"
+                onClick={() =>
+                  setPackages((prev) => [...prev, { label: "", price: 0, cost_usd: 0, provider_code: "", popular: false }])
+                }
+                className="bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl h-10 px-4 shrink-0"
+              >
+                <Plus className="w-4 h-4 mr-1.5" /> Ajouter
+              </Button>
+            </div>
+
+            <div className="space-y-3">
+              {packages.map((pkg, index) => {
+                const costDzd = Math.round((pkg.cost_usd || 0) * usdRate);
+                const profitDzd = (pkg.price || 0) - costDzd;
+                const marginPct = (pkg.price || 0) > 0 ? Math.round((profitDzd / pkg.price) * 100) : 0;
+
+                return (
+                  <div
+                    key={pkg.id || index}
+                    className="p-4 rounded-2xl bg-white/5 border border-white/10 relative group space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
+                      <div className="sm:col-span-4">
+                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
+                          Label (ex: 86 Diamants)
+                        </label>
+                        <Input
+                          required
+                          value={pkg.label}
+                          onChange={(e) => updatePkg(index, "label", e.target.value)}
+                          className="h-10 bg-black/40 border-white/10 rounded-xl text-white text-sm"
+                          placeholder="Nom du pack"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="text-[11px] font-semibold text-amber-300/90 uppercase tracking-wider mb-1.5 block">
+                          ID MooGold
+                        </label>
+                        <Input
+                          placeholder="ex: 215570"
+                          value={pkg.provider_code || ""}
+                          onChange={(e) => updatePkg(index, "provider_code", e.target.value)}
+                          className="h-10 bg-black/40 border-amber-500/20 rounded-xl text-amber-300 font-mono text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
+                          Coût ($)
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0.90"
+                          value={pkg.cost_usd || ""}
+                          onChange={(e) => updatePkg(index, "cost_usd", parseFloat(e.target.value) || 0)}
+                          className="h-10 bg-black/40 border-white/10 rounded-xl text-white font-mono text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
+                          Vente (DA)
+                        </label>
+                        <Input
+                          required
+                          type="number"
+                          min="0"
+                          value={pkg.price}
+                          onChange={(e) => updatePkg(index, "price", parseInt(e.target.value, 10) || 0)}
+                          className="h-10 bg-black/40 border-white/10 rounded-xl text-[#27AE60] font-bold font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => updatePkg(index, "popular", !pkg.popular)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-bold transition-colors cursor-pointer ${
+                          pkg.popular
+                            ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
+                            : "bg-black/30 border-white/10 text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${pkg.popular ? "fill-amber-400 text-amber-400" : ""}`} />
+                        <span>{pkg.popular ? "Pack Promo / Populaire activé" : "Marquer Promo / Populaire"}</span>
+                      </button>
+
+                      {Boolean(pkg.cost_usd && pkg.cost_usd > 0) && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-400">
+                            Coût: <strong className="text-white font-mono">{costDzd} DA</strong>
+                          </span>
+                          <span className="text-slate-600">•</span>
+                          <span
+                            className={`font-bold flex items-center gap-1 ${
+                              profitDzd >= 0 ? "text-emerald-400" : "text-red-400"
+                            }`}
+                          >
+                            <TrendingUp className="w-3.5 h-3.5" />
+                            {profitDzd >= 0 ? `+${profitDzd}` : profitDzd} DA ({marginPct}%)
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {packages.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setPackages((prev) => prev.filter((_, i) => i !== index))}
+                        aria-label="Supprimer ce pack"
+                        className="absolute -top-2.5 -right-2.5 w-7 h-7 rounded-full bg-red-500 text-white shadow-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all p-0 flex items-center justify-center hover:bg-red-600"
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-4 pt-5 border-t border-white/10">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => onOpenChange(false)}
+              className="text-slate-400 hover:text-white hover:bg-white/5 rounded-xl px-6 h-11"
+            >
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              disabled={submitting}
+              className={`rounded-xl px-8 h-11 font-bold text-white shadow-lg ${
+                isEdit
+                  ? "bg-[#0097F4] hover:bg-[#0072F4] shadow-sky-500/25"
+                  : "bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-primary/25"
+              }`}
+            >
+              {submitting ? (
+                <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+              ) : isEdit ? (
+                "Enregistrer"
+              ) : (
+                "Sauvegarder le jeu"
+              )}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AdminGamesPage() {
   const [games, setGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeCategory, setActiveCategory] = useState<string>("all");
   const [isReorderMode, setIsReorderMode] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
 
@@ -40,41 +420,25 @@ export default function AdminGamesPage() {
   const [eurRate, setEurRate] = useState(rates.EUR || 275);
   const [isSavingRates, setIsSavingRates] = useState(false);
 
-  const handleSaveRates = async () => {
-    setIsSavingRates(true);
-    try {
-      const res = await fetch("/api/admin/settings/currency", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ USD: usdRate, EUR: eurRate }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setRate('USD', usdRate);
-        setRate('EUR', eurRate);
-        toast.success("✅ Taux de change enregistrés dans la base de données !");
-      } else {
-        toast.error(data.error || "Erreur lors de l'enregistrement des taux");
-      }
-    } catch {
-      toast.error("Erreur de connexion au serveur");
-    } finally {
-      setIsSavingRates(false);
-    }
-  };
-
-  // Add Game State
+  // Add & Edit Modal States
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
-  const [newGame, setNewGame] = useState({ name: "", slug: "", emoji: "", image_url: "", category: "Jeux", sort_order: 0 });
-  const [newPackages, setNewPackages] = useState<GamePackage[]>([{ label: "", price: 0, cost_usd: 0, provider_code: "" }]);
+  const [newGame, setNewGame] = useState<GameFormState>(EMPTY_GAME_FORM);
+  const [newPackages, setNewPackages] = useState<GamePackage[]>([
+    { label: "", price: 0, cost_usd: 0, provider_code: "", popular: false },
+  ]);
+
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editGameId, setEditGameId] = useState("");
+  const [editGame, setEditGame] = useState<GameFormState>(EMPTY_GAME_FORM);
+  const [editPackages, setEditPackages] = useState<GamePackage[]>([{ label: "", price: 0, popular: false }]);
 
   const fetchGames = useCallback(async () => {
     try {
-      const res = await fetch("/api/games");
+      const res = await fetch(`/api/games?t=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
-      if (res.ok) {
-        // Ensure they are sorted by sort_order
+      if (res.ok && Array.isArray(data.games)) {
         const sortedGames = (data.games as Game[]).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
         setGames(sortedGames);
       } else {
@@ -92,7 +456,7 @@ export default function AdminGamesPage() {
     const loadInitial = async () => {
       try {
         const [gamesRes, ratesRes] = await Promise.all([
-          fetch("/api/games"),
+          fetch(`/api/games?t=${Date.now()}`, { cache: "no-store" }),
           fetch("/api/settings/currency"),
         ]);
         const [gamesData, ratesData] = await Promise.all([
@@ -109,11 +473,11 @@ export default function AdminGamesPage() {
           if (ratesData?.rates) {
             if (ratesData.rates.USD) {
               setUsdRate(ratesData.rates.USD);
-              setRate('USD', ratesData.rates.USD);
+              setRate("USD", ratesData.rates.USD);
             }
             if (ratesData.rates.EUR) {
               setEurRate(ratesData.rates.EUR);
-              setRate('EUR', ratesData.rates.EUR);
+              setRate("EUR", ratesData.rates.EUR);
             }
           }
         }
@@ -124,8 +488,33 @@ export default function AdminGamesPage() {
       }
     };
     void loadInitial();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [setRate]);
+
+  const handleSaveRates = async () => {
+    setIsSavingRates(true);
+    try {
+      const res = await fetch("/api/admin/settings/currency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ USD: usdRate, EUR: eurRate }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setRate("USD", usdRate);
+        setRate("EUR", eurRate);
+        toast.success("✅ Taux de change enregistrés dans la base de données !");
+      } else {
+        toast.error(data.error || "Erreur lors de l'enregistrement des taux");
+      }
+    } catch {
+      toast.error("Erreur de connexion au serveur");
+    } finally {
+      setIsSavingRates(false);
+    }
+  };
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`Voulez-vous vraiment supprimer le jeu ${name} ?`)) return;
@@ -135,25 +524,13 @@ export default function AdminGamesPage() {
       const data = await res.json();
       if (res.ok) {
         toast.success("Jeu supprimé avec succès !");
-        fetchGames();
+        await fetchGames();
       } else {
         throw new Error(data.error);
       }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression.");
     }
-  };
-
-  const handleAddPackage = () => setNewPackages([...newPackages, { label: "", price: 0, cost_usd: 0, provider_code: "" }]);
-  
-  const handlePackageChange = (index: number, field: keyof GamePackage, value: string | number) => {
-    const pkgs = [...newPackages];
-    pkgs[index] = { ...pkgs[index], [field]: value };
-    setNewPackages(pkgs);
-  };
-
-  const handleRemovePackage = (index: number) => {
-    setNewPackages(newPackages.filter((_, i) => i !== index));
   };
 
   const handleCreateGame = async (e: React.FormEvent) => {
@@ -170,12 +547,12 @@ export default function AdminGamesPage() {
         if (data.schemaMigrationNeeded) {
           toast.warning("Jeu ajouté, mais exécutez supabase-migration-v3.sql dans Supabase pour sauvegarder Coût ($) et ID MooGold.");
         } else {
-          toast.success("Jeu ajouté avec succès !");
+          toast.success("Jeu ajouté et publié sur la vitrine d'accueil !");
         }
         setIsAddOpen(false);
-        setNewGame({ name: "", slug: "", emoji: "", image_url: "", category: "Jeux", sort_order: 0 });
-        setNewPackages([{ label: "", price: 0, cost_usd: 0, provider_code: "" }]);
-        fetchGames();
+        setNewGame(EMPTY_GAME_FORM);
+        setNewPackages([{ label: "", price: 0, cost_usd: 0, provider_code: "", popular: false }]);
+        await fetchGames();
       } else {
         throw new Error(data.error);
       }
@@ -186,31 +563,18 @@ export default function AdminGamesPage() {
     }
   };
 
-  // Edit Game State
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editGameId, setEditGameId] = useState("");
-  const [editGame, setEditGame] = useState({ name: "", slug: "", emoji: "", image_url: "", category: "Jeux", sort_order: 0 });
-  const [editPackages, setEditPackages] = useState<GamePackage[]>([{ label: "", price: 0 }]);
-
   const openEditModal = (game: Game) => {
     setEditGameId(game.id);
     setEditGame({
       name: game.name,
       slug: game.slug,
-      emoji: game.emoji || "",
+      emoji: game.emoji || "🎮",
       image_url: game.image_url || "",
       category: game.category || "Jeux",
       sort_order: game.sort_order || 0,
     });
-    setEditPackages(game.packages?.length > 0 ? [...game.packages] : [{ label: "", price: 0 }]);
+    setEditPackages(game.packages?.length > 0 ? [...game.packages] : [{ label: "", price: 0, popular: false }]);
     setIsEditOpen(true);
-  };
-
-  const handleEditPackageChange = (index: number, field: keyof GamePackage, value: string | number) => {
-    const pkgs = [...editPackages];
-    pkgs[index] = { ...pkgs[index], [field]: value };
-    setEditPackages(pkgs);
   };
 
   const handleUpdateGame = async (e: React.FormEvent) => {
@@ -227,10 +591,10 @@ export default function AdminGamesPage() {
         if (data.schemaMigrationNeeded) {
           toast.warning("Jeu mis à jour, mais exécutez supabase-migration-v3.sql dans Supabase pour sauvegarder Coût ($) et ID MooGold.");
         } else {
-          toast.success("Jeu mis à jour avec succès !");
+          toast.success("Jeu mis à jour et synchronisé avec l'accueil !");
         }
         setIsEditOpen(false);
-        fetchGames();
+        await fetchGames();
       } else {
         throw new Error(data.error);
       }
@@ -254,12 +618,12 @@ export default function AdminGamesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderedGames }),
       });
-      
+
       const data = await res.json();
       if (res.ok) {
         toast.success("Ordre sauvegardé avec succès !");
         setIsReorderMode(false);
-        fetchGames(); // Refresh to make sure the order and categories are consistent
+        await fetchGames();
       } else {
         throw new Error(data.error);
       }
@@ -270,26 +634,64 @@ export default function AdminGamesPage() {
     }
   };
 
+  const categories = useMemo(
+    () => Array.from(new Set(games.map((g) => g.category?.trim() || "Jeux"))),
+    [games]
+  );
+
+  const groupedSections = useMemo(() => {
+    const visibleCategories = activeCategory === "all"
+      ? categories
+      : categories.filter((c) => c === activeCategory);
+    return visibleCategories.map((cat) => ({
+      category: cat,
+      items: games.filter((g) => (g.category?.trim() || "Jeux") === cat),
+    }));
+  }, [activeCategory, categories, games]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">Jeux & Packs</h1>
-          <p className="text-slate-400 text-sm mt-1">Catalogue dynamique des jeux et prix</p>
+          <h1 className="text-2xl font-bold text-white">Jeux &amp; Packs</h1>
+          <p className="text-slate-400 text-sm mt-1">
+            Catalogue dynamique synchronisé avec la vitrine d&apos;accueil
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <Button
+            asChild
+            variant="outline"
+            className="w-full sm:w-auto border-[#0097F4]/30 bg-[#0097F4]/10 text-[#0097F4] rounded-xl hover:bg-[#0097F4]/20"
+          >
+            <Link href="/#offers" target="_blank">
+              <Eye className="w-4 h-4 mr-2" />
+              Voir la vitrine
+            </Link>
+          </Button>
           {isReorderMode ? (
-            <Button onClick={handleSaveReorder} disabled={isSavingOrder} className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-500/20">
+            <Button
+              onClick={handleSaveReorder}
+              disabled={isSavingOrder}
+              className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-500/20"
+            >
               {isSavingOrder ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
               Sauvegarder l&apos;ordre
             </Button>
           ) : (
-            <Button onClick={() => setIsReorderMode(true)} variant="outline" className="w-full sm:w-auto flex-1 border-white/10 bg-black/40 text-white rounded-xl hover:bg-white/10">
+            <Button
+              onClick={() => setIsReorderMode(true)}
+              variant="outline"
+              className="w-full sm:w-auto flex-1 border-white/10 bg-black/40 text-white rounded-xl hover:bg-white/10"
+            >
               <ListOrdered className="w-4 h-4 mr-2" />
               Réorganiser
             </Button>
           )}
-          <Button onClick={() => setIsAddOpen(true)} className="w-full sm:w-auto flex-1 bg-primary hover:bg-primary/90 text-white rounded-xl shadow-lg shadow-primary/20">
+          <Button
+            onClick={() => setIsAddOpen(true)}
+            className="w-full sm:w-auto flex-1 bg-primary hover:bg-primary/90 text-white rounded-xl shadow-lg shadow-primary/20"
+          >
             <Plus className="w-4 h-4 mr-2" />
             Ajouter un jeu
           </Button>
@@ -305,8 +707,10 @@ export default function AdminGamesPage() {
             </div>
             <div>
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                Taux de Change & Calculateur de Marges
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Système Actif</span>
+                Taux de Change &amp; Calculateur de Marges
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  Système Actif
+                </span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Fixez vos taux d&apos;achat du Dollar ($) et de l&apos;Euro (€) pour calculer automatiquement vos gains nets
@@ -332,7 +736,7 @@ export default function AdminGamesPage() {
                 type="number"
                 value={eurRate}
                 onChange={(e) => setEurRate(Number(e.target.value))}
-                className="w-16 bg-black/40 border border-white/20 rounded-lg px-2 py-1 text-xs text-white font-mono font-bold text-center"
+                className="w-16 bg-black/40 border-white/20 rounded-lg px-2 py-1 text-xs text-white font-mono font-bold text-center"
               />
               <span className="text-xs text-slate-400 font-semibold">DZD</span>
             </div>
@@ -351,12 +755,45 @@ export default function AdminGamesPage() {
         </div>
       </div>
 
-      <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 flex gap-3 text-sm text-emerald-400">
-        <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
+      <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-4 flex gap-3 text-sm text-sky-300">
+        <Info className="w-4 h-4 flex-shrink-0 mt-0.5 text-[#0097F4]" />
         <div>
-          <strong>Catalogue Dynamique Activé !</strong> Les jeux et les prix sont maintenant récupérés directement depuis votre base de données Supabase.
+          <strong>Vitrine d&apos;Accueil Synchronisée :</strong> Les catégories, images, badges{" "}
+          <span className="px-1.5 py-0.5 rounded bg-rose-600/80 text-white text-[10px] font-bold">PROMO</span>{" "}
+          et prix minimum affichés sur la page d&apos;accueil proviennent directement de cette configuration Supabase.
         </div>
       </div>
+
+      {/* Category Filter Pills when multiple categories exist */}
+      {!loading && !isReorderMode && categories.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveCategory("all")}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide border transition-colors cursor-pointer ${
+              activeCategory === "all"
+                ? "bg-[#0097F4] text-white border-[#0097F4]"
+                : "bg-white/5 text-slate-300 border-white/10 hover:border-[#0097F4]/50"
+            }`}
+          >
+            Toutes ({games.length})
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setActiveCategory(cat)}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide border transition-colors cursor-pointer ${
+                activeCategory === cat
+                  ? "bg-[#0097F4] text-white border-[#0097F4]"
+                  : "bg-white/5 text-slate-300 border-white/10 hover:border-[#0097F4]/50"
+              }`}
+            >
+              {cat} ({games.filter((g) => (g.category?.trim() || "Jeux") === cat).length})
+            </button>
+          ))}
+        </div>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-12">
@@ -366,7 +803,7 @@ export default function AdminGamesPage() {
         <div className="text-center py-12 text-slate-400">
           <Gamepad2 className="w-12 h-12 mx-auto mb-4 opacity-50" />
           <p>Aucun jeu trouvé dans la base de données.</p>
-          <p className="text-sm">Veuillez exécuter le script SQL pour insérer les jeux par défaut.</p>
+          <p className="text-sm">Ajoutez un premier jeu pour l&apos;afficher sur la boutique.</p>
         </div>
       ) : isReorderMode ? (
         <div className="bg-[#0d1020] border border-white/5 rounded-2xl p-6">
@@ -376,325 +813,194 @@ export default function AdminGamesPage() {
           </p>
           <Reorder.Group axis="y" values={games} onReorder={setGames} className="space-y-3">
             {games.map((game, index) => (
-              <Reorder.Item key={game.id} value={game} className="bg-black/40 border border-white/10 rounded-xl p-4 flex items-center justify-between cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors">
+              <Reorder.Item
+                key={game.id}
+                value={game}
+                className="bg-black/40 border border-white/10 rounded-xl p-4 flex items-center justify-between cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
+              >
                 <div className="flex items-center gap-4">
                   <div className="p-2 bg-white/5 rounded-lg text-slate-400">
                     <GripVertical className="w-5 h-5" />
                   </div>
-                  <div className="text-2xl">{game.emoji}</div>
+                  <div className="w-10 h-10 rounded-lg bg-slate-950 border border-white/10 overflow-hidden flex items-center justify-center p-1">
+                    <GameImage
+                      src={game.image_url}
+                      slug={game.slug}
+                      alt={game.name}
+                      emoji={game.emoji}
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  </div>
                   <div>
                     <h3 className="font-bold text-white text-lg">{game.name}</h3>
-                    <p className="text-xs text-primary">{game.category || 'Jeux'}</p>
+                    <p className="text-xs text-[#0097F4]">{game.category || "Jeux"}</p>
                   </div>
                 </div>
-                <div className="text-sm font-bold text-slate-500">
-                  #{index + 1}
-                </div>
+                <div className="text-sm font-bold text-slate-500">#{index + 1}</div>
               </Reorder.Item>
             ))}
           </Reorder.Group>
         </div>
       ) : (
         <div className="space-y-10">
-          {Object.entries(
-            games.reduce((acc, game) => {
-              const cat = game.category || "Jeux";
-              if (!acc[cat]) acc[cat] = [];
-              acc[cat].push(game);
-              return acc;
-            }, {} as Record<string, Game[]>)
-          ).map(([category, catGames]) => (
-            <div key={category} className="space-y-4">
-              <h2 className="text-xl font-bold text-white border-b border-white/10 pb-2 inline-block">
-                {category}
-              </h2>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {catGames.map((game) => (
-                  <div key={game.id} className="bg-[#0d1020] border border-white/5 rounded-2xl overflow-hidden group">
-                    <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <span className="text-2xl">{game.emoji}</span>
-                        <div>
-                          <h3 className="font-bold text-white flex items-center gap-2">
-                            {game.name}
-                            <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded-full text-slate-300 font-normal">Ordre: {game.sort_order || 0}</span>
-                          </h3>
-                          <p className="text-xs text-slate-400">{game.packages?.length || 0} packs disponibles</p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <button 
-                          onClick={() => openEditModal(game)}
-                          className="p-2 text-blue-500 hover:bg-blue-500/10 rounded-lg transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                          title="Modifier ce jeu"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-                        </button>
-                        <button 
-                          onClick={() => handleDelete(game.id, game.name)}
-                          className="p-2 text-red-500 hover:bg-red-500/10 rounded-lg transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                          title="Supprimer ce jeu"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="p-4 space-y-2">
-                      {game.packages?.map((pkg) => (
-                        <div key={pkg.id || pkg.label} className="flex items-center justify-between px-4 py-2.5 bg-white/3 hover:bg-white/5 rounded-xl transition-colors gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm text-slate-300 truncate">{pkg.label}</span>
-                            {pkg.provider_code && (
-                              <span className="text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20 px-1.5 py-0.5 rounded shrink-0">
-                                ID: {pkg.provider_code}
+          {groupedSections.map(({ category, items }) => (
+            <div key={category} className="space-y-5">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-wider text-[#0097F4] mb-2">
+                  {category}
+                </h2>
+                <div className="w-full h-[3px] bg-[#0097F4]/80 rounded-full" />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                {items.map((game) => {
+                  const minPrice = computeMinPaidPrice(game.packages);
+                  const hasPopular = Boolean(game.packages?.some((p) => p.popular));
+                  const zeroPriceCount = (game.packages || []).filter((p) => !p.price || p.price <= 0).length;
+
+                  return (
+                    <div
+                      key={game.id}
+                      className="bg-[#0d1020] border border-white/10 hover:border-[#0097F4]/50 rounded-2xl overflow-hidden flex flex-col transition-all shadow-lg group"
+                    >
+                      {/* Storefront-Aligned Card Header with Cover Preview */}
+                      <div className="p-4 border-b border-white/10 flex items-center justify-between gap-3 bg-white/[0.02]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative w-16 h-16 rounded-xl bg-slate-950 border border-white/10 overflow-hidden flex items-center justify-center p-1.5 shrink-0">
+                            <GameImage
+                              src={game.image_url}
+                              slug={game.slug}
+                              alt={game.name}
+                              emoji={game.emoji}
+                              className="max-w-full max-h-full object-contain"
+                            />
+                            {hasPopular && (
+                              <span className="absolute top-1 left-1 px-1 py-0.2 rounded bg-rose-600 text-white text-[8px] font-extrabold uppercase">
+                                PROMO
                               </span>
                             )}
                           </div>
-                          <span className="text-sm font-bold text-primary shrink-0">{pkg.price} DA</span>
+                          <div className="min-w-0">
+                            <h3 className="font-extrabold uppercase tracking-tight text-white text-sm sm:text-base truncate">
+                              {game.name}
+                            </h3>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded text-slate-300">
+                                Ordre: {game.sort_order || 0}
+                              </span>
+                              <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded text-slate-300">
+                                {game.packages?.length || 0} packs
+                              </span>
+                              {minPrice !== null && (
+                                <span className="text-[11px] font-extrabold text-[#27AE60] font-mono">
+                                  dès {minPrice} DA
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      ))}
+
+                        <div className="flex gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(game)}
+                            className="p-2 text-[#0097F4] hover:bg-[#0097F4]/15 rounded-lg transition-colors cursor-pointer"
+                            title="Modifier ce jeu"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(game.id, game.name)}
+                            className="p-2 text-red-500 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                            title="Supprimer ce jeu"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {zeroPriceCount > 0 && (
+                        <div className="px-4 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-[11px] text-amber-300">
+                          ⚠️ {zeroPriceCount} pack(s) à 0 DA (masqués du prix min vitrine)
+                        </div>
+                      )}
+
+                      {/* Packages List */}
+                      <div className="p-3.5 space-y-1.5 flex-1">
+                        {game.packages?.map((pkg) => (
+                          <div
+                            key={pkg.id || pkg.label}
+                            className="flex items-center justify-between px-3 py-2 bg-white/[0.03] hover:bg-white/[0.06] rounded-xl transition-colors gap-2"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs sm:text-sm text-slate-200 truncate">{pkg.label}</span>
+                              {pkg.popular && (
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded shrink-0">
+                                  <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                                  PROMO
+                                </span>
+                              )}
+                              {pkg.provider_code && (
+                                <span className="text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20 px-1.5 py-0.5 rounded shrink-0">
+                                  ID: {pkg.provider_code}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`text-xs sm:text-sm font-extrabold font-mono shrink-0 ${
+                                pkg.price > 0 ? "text-[#27AE60]" : "text-amber-400"
+                              }`}
+                            >
+                              {pkg.price} DA
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="px-3.5 pb-3.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(game)}
+                          className="w-full h-9 rounded-[4px] bg-[#0097F4] hover:bg-[#0072F4] text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                        >
+                          Modifier les packs &amp; promos
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Edit Game Modal */}
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="bg-[#0a0c14] border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] text-white sm:max-w-[700px] sm:rounded-3xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto overflow-x-hidden">
-          <DialogHeader className="mb-6">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/30 mb-4">
-              <Gamepad2 className="w-6 h-6 text-white" />
-            </div>
-            <DialogTitle className="text-2xl font-bold tracking-tight">Modifier le jeu</DialogTitle>
-            <p className="text-sm text-slate-400">Modifiez les informations et l&apos;image du jeu.</p>
-          </DialogHeader>
-          
-          <form onSubmit={handleUpdateGame} className="space-y-8">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Nom du jeu</label>
-                <Input required value={editGame.name} onChange={e => setEditGame({...editGame, name: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Slug (URL)</label>
-                <Input required value={editGame.slug} onChange={e => setEditGame({...editGame, slug: e.target.value.toLowerCase().replace(/\s+/g, '-')})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" />
-              </div>
-            </div>
+      <GameFormModal
+        mode="edit"
+        open={isEditOpen}
+        onOpenChange={setIsEditOpen}
+        game={editGame}
+        setGame={setEditGame}
+        packages={editPackages}
+        setPackages={setEditPackages}
+        usdRate={usdRate}
+        submitting={isEditing}
+        onSubmit={handleUpdateGame}
+      />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Émoji</label>
-                <Input required value={editGame.emoji} onChange={e => setEditGame({...editGame, emoji: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">URL de l&apos;image (Photo)</label>
-                <Input value={editGame.image_url} onChange={e => setEditGame({...editGame, image_url: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="https://..." />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Catégorie</label>
-                <Input required value={editGame.category} onChange={e => setEditGame({...editGame, category: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: Jeux, Cartes PSN..." />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Ordre d&apos;affichage (0, 1, 2...)</label>
-                <Input required type="number" value={editGame.sort_order} onChange={e => setEditGame({...editGame, sort_order: parseInt(e.target.value)})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="0" />
-              </div>
-            </div>
-
-            <div className="pt-6 border-t border-white/10 space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold text-lg text-white">Packs de prix</h3>
-                </div>
-                <Button type="button" onClick={() => setEditPackages([...editPackages, { label: "", price: 0 }])} className="bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl h-10 px-4">
-                  <Plus className="w-4 h-4 mr-2" /> Ajouter
-                </Button>
-              </div>
-
-              <div className="space-y-4">
-                {editPackages.map((pkg, index) => {
-                  const costDzd = Math.round((pkg.cost_usd || 0) * usdRate);
-                  const profitDzd = (pkg.price || 0) - costDzd;
-                  const marginPct = (pkg.price || 0) > 0 ? Math.round((profitDzd / pkg.price) * 100) : 0;
-
-                  return (
-                    <div key={index} className="p-5 rounded-2xl bg-white/5 border border-white/10 relative group space-y-3">
-                      <div className="flex flex-col sm:flex-row items-end gap-3">
-                        <div className="flex-1 w-full">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Label (ex: 86 Diamants)</label>
-                          <Input required value={pkg.label} onChange={e => handleEditPackageChange(index, 'label', e.target.value)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white" />
-                        </div>
-                        <div className="w-full sm:w-32">
-                          <label className="text-xs font-semibold text-amber-300/90 uppercase tracking-wider mb-2 block">ID MooGold</label>
-                          <Input placeholder="ex: 215570" value={pkg.provider_code || ""} onChange={e => handleEditPackageChange(index, 'provider_code', e.target.value)} className="h-11 bg-black/40 border-amber-500/20 rounded-xl text-amber-300 font-mono text-xs" />
-                        </div>
-                        <div className="w-full sm:w-28">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coût ($)</label>
-                          <Input type="number" step="0.01" min="0" placeholder="ex: 0.90" value={pkg.cost_usd || ""} onChange={e => handleEditPackageChange(index, 'cost_usd', parseFloat(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-mono" />
-                        </div>
-                        <div className="w-full sm:w-32">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Vente (DA)</label>
-                          <Input required type="number" min="0" value={pkg.price} onChange={e => handleEditPackageChange(index, 'price', parseInt(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-bold text-primary font-mono" />
-                        </div>
-                        {editPackages.length > 1 && (
-                          <Button type="button" variant="ghost" onClick={() => setEditPackages(editPackages.filter((_, i) => i !== index))} className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-red-500 text-white shadow-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all p-0 flex items-center justify-center hover:bg-red-600 hover:scale-110">
-                            <X className="w-4 h-4" />
-                          </Button>
-                        )}
-                      </div>
-
-                      {/* Margin feedback */}
-                      {Boolean(pkg.cost_usd && pkg.cost_usd > 0) && (
-                        <div className="flex items-center gap-2 pt-1 border-t border-white/5 text-xs">
-                          <span className="text-slate-400">Coût estimé: <strong className="text-white font-mono">{costDzd} DA</strong></span>
-                          <span className="text-slate-500">•</span>
-                          <span className={`font-bold flex items-center gap-1 ${profitDzd >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                            <TrendingUp className="w-3.5 h-3.5" />
-                            Gain net: {profitDzd >= 0 ? `+${profitDzd}` : profitDzd} DA ({marginPct}%)
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-4 pt-6 border-t border-white/10 mt-8">
-              <Button type="button" variant="ghost" onClick={() => setIsEditOpen(false)} className="text-slate-400 hover:text-white hover:bg-white/5 rounded-xl px-6 h-12">
-                Annuler
-              </Button>
-              <Button type="submit" disabled={isEditing} className="bg-gradient-to-r from-blue-500 to-cyan-600 hover:from-blue-600 hover:to-cyan-700 text-white shadow-lg shadow-blue-500/25 rounded-xl px-8 h-12 font-bold">
-                {isEditing ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : "Enregistrer"}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add Game Modal */}
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="bg-[#0a0c14] border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] text-white sm:max-w-[700px] sm:rounded-3xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto overflow-x-hidden">
-          <DialogHeader className="mb-6">
-            <div className="w-12 h-12 bg-gradient-to-br from-primary to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-primary/30 mb-4">
-              <Gamepad2 className="w-6 h-6 text-white" />
-            </div>
-            <DialogTitle className="text-2xl font-bold tracking-tight">Nouveau Jeu</DialogTitle>
-            <p className="text-sm text-slate-400">Ajoutez un nouveau jeu et ses tarifs à votre catalogue.</p>
-          </DialogHeader>
-          
-          <form onSubmit={handleCreateGame} className="space-y-8">
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Nom du jeu</label>
-                <Input required value={newGame.name} onChange={e => setNewGame({...newGame, name: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: Mobile Legends" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Slug (URL)</label>
-                <Input required value={newGame.slug} onChange={e => setNewGame({...newGame, slug: e.target.value.toLowerCase().replace(/\s+/g, '-')})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: mobile-legends" />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Émoji</label>
-                <Input required value={newGame.emoji} onChange={e => setNewGame({...newGame, emoji: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: 💎" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">URL de l&apos;image</label>
-                <Input value={newGame.image_url} onChange={e => setNewGame({...newGame, image_url: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="/images/games/mlbb.jpg" />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Catégorie</label>
-                <Input required value={newGame.category} onChange={e => setNewGame({...newGame, category: e.target.value})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="ex: Jeux, Cartes PSN..." />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Ordre d&apos;affichage</label>
-                <Input required type="number" value={newGame.sort_order} onChange={e => setNewGame({...newGame, sort_order: parseInt(e.target.value)})} className="h-12 bg-black/40 border-white/10 rounded-xl text-white placeholder:text-slate-600 focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:border-primary/50" placeholder="0" />
-              </div>
-            </div>
-
-            <div className="pt-6 border-t border-white/10 space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold text-lg text-white">Packs de prix</h3>
-                  <p className="text-xs text-slate-400 mt-1">Configurez les différentes recharges disponibles.</p>
-                </div>
-                <Button type="button" onClick={handleAddPackage} className="bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl h-10 px-4">
-                  <Plus className="w-4 h-4 mr-2" /> Ajouter
-                </Button>
-              </div>
-
-              <div className="space-y-4">
-                {newPackages.map((pkg, index) => {
-                  const costDzd = Math.round((pkg.cost_usd || 0) * usdRate);
-                  const profitDzd = (pkg.price || 0) - costDzd;
-                  const marginPct = (pkg.price || 0) > 0 ? Math.round((profitDzd / pkg.price) * 100) : 0;
-
-                  return (
-                    <div key={index} className="p-5 rounded-2xl bg-white/5 border border-white/10 relative group space-y-3">
-                      <div className="flex flex-col sm:flex-row items-end gap-3">
-                        <div className="flex-1 w-full">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Label (ex: 86 Diamants)</label>
-                          <Input required value={pkg.label} onChange={e => handlePackageChange(index, 'label', e.target.value)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white" placeholder="Nom du pack" />
-                        </div>
-                        <div className="w-full sm:w-32">
-                          <label className="text-xs font-semibold text-amber-300/90 uppercase tracking-wider mb-2 block">ID MooGold</label>
-                          <Input placeholder="ex: 215570" value={pkg.provider_code || ""} onChange={e => handlePackageChange(index, 'provider_code', e.target.value)} className="h-11 bg-black/40 border-amber-500/20 rounded-xl text-amber-300 font-mono text-xs" />
-                        </div>
-                        <div className="w-full sm:w-28">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Coût ($)</label>
-                          <Input type="number" step="0.01" min="0" placeholder="ex: 0.90" value={pkg.cost_usd || ""} onChange={e => handlePackageChange(index, 'cost_usd', parseFloat(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-mono" />
-                        </div>
-                        <div className="w-full sm:w-32">
-                          <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 block">Vente (DA)</label>
-                          <Input required type="number" min="0" value={pkg.price} onChange={e => handlePackageChange(index, 'price', parseInt(e.target.value) || 0)} className="h-11 bg-black/40 border-white/10 rounded-xl text-white font-bold text-primary font-mono" placeholder="0" />
-                        </div>
-                        {newPackages.length > 1 && (
-                          <Button type="button" variant="ghost" onClick={() => handleRemovePackage(index)} className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-red-500 text-white shadow-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all p-0 flex items-center justify-center hover:bg-red-600 hover:scale-110">
-                            <X className="w-4 h-4" />
-                          </Button>
-                        )}
-                      </div>
-
-                      {/* Margin feedback */}
-                      {Boolean(pkg.cost_usd && pkg.cost_usd > 0) && (
-                        <div className="flex items-center gap-2 pt-1 border-t border-white/5 text-xs">
-                          <span className="text-slate-400">Coût estimé: <strong className="text-white font-mono">{costDzd} DA</strong></span>
-                          <span className="text-slate-500">•</span>
-                          <span className={`font-bold flex items-center gap-1 ${profitDzd >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                            <TrendingUp className="w-3.5 h-3.5" />
-                            Gain net: {profitDzd >= 0 ? `+${profitDzd}` : profitDzd} DA ({marginPct}%)
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-4 pt-6 border-t border-white/10 mt-8">
-              <Button type="button" variant="ghost" onClick={() => setIsAddOpen(false)} className="text-slate-400 hover:text-white hover:bg-white/5 rounded-xl px-6 h-12">
-                Annuler
-              </Button>
-              <Button type="submit" disabled={isAdding} className="bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 text-white shadow-lg shadow-primary/25 rounded-xl px-8 h-12 font-bold">
-                {isAdding ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : "Sauvegarder le jeu"}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <GameFormModal
+        mode="create"
+        open={isAddOpen}
+        onOpenChange={setIsAddOpen}
+        game={newGame}
+        setGame={setNewGame}
+        packages={newPackages}
+        setPackages={setNewPackages}
+        usdRate={usdRate}
+        submitting={isAdding}
+        onSubmit={handleCreateGame}
+      />
     </div>
   );
 }
