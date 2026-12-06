@@ -11,6 +11,7 @@ import { useCurrencyStore } from "@/store/useCurrencyStore";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { PackageCurrencyIcon } from "./PackageCurrencyIcon";
+import { isEmojiImageUrl } from "@/components/ui/GameImage";
 import { resolveGameImageUrl } from "@/lib/supabase/database";
 
 interface PackageSelectorProps {
@@ -53,7 +54,10 @@ export function PackageSelector({
     (gameName ? gameName.toLowerCase().replace(/\s+/g, "-") : "mobile-legends");
 
   const handleDirectAddToCart = (pkg: Package, qty: number = 1) => {
-    const gameImg = gameImageUrl
+    const customOfferImg = isEmojiImageUrl(pkg.emoji) ? pkg.emoji.trim() : "";
+    const gameImg = customOfferImg
+      ? customOfferImg
+      : gameImageUrl
       ? resolveGameImageUrl(gameImageUrl, effectiveSlug)
       : gameName.toLowerCase().includes("pubg")
       ? "/images/games/pubg-mobile.png"
@@ -113,6 +117,7 @@ export function PackageSelector({
             amount: p.label,
             price: p.price,
             currency: "DZD",
+            emoji: p.emoji ?? null,
             popular: p.popular ?? (index === 2),
             active: true,
           }));
@@ -246,6 +251,7 @@ export function PackageSelector({
                         gameName={gameName}
                         gameImageUrl={gameImageUrl}
                         gameEmoji={gameEmoji}
+                        packageEmoji={pkg.emoji}
                         amount={pkg.amount}
                         index={packages.indexOf(pkg)}
                         size="md"

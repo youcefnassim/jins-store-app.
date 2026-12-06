@@ -13,6 +13,7 @@ export type Package = {
   amount: number | string;
   price: number;
   currency: string;
+  emoji?: string | null;
   popular?: boolean;
   active: boolean;
 };

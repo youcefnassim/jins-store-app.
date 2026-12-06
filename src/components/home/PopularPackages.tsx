@@ -32,7 +32,7 @@ export function PopularPackages() {
         if (!cancelled && Array.isArray(data.games)) {
           type ApiGameWithPkgs = {
             slug: string;
-            packages?: Array<{ id?: string; label: string; price: number; popular?: boolean }>;
+            packages?: Array<{ id?: string; label: string; price: number; emoji?: string | null; popular?: boolean }>;
           };
           const mlbb = (data.games as ApiGameWithPkgs[]).find((g) => g.slug === 'mobile-legends');
           if (mlbb && mlbb.packages && mlbb.packages.length > 0) {
@@ -42,6 +42,7 @@ export function PopularPackages() {
               amount: pkg.label.replace(/[^0-9]/g, '') || pkg.label,
               price: pkg.price,
               currency: 'DZD',
+              emoji: pkg.emoji ?? null,
               popular: pkg.popular,
               active: true,
             }));
@@ -202,6 +203,7 @@ export function PopularPackages() {
                       <PackageCurrencyIcon
                         gameSlug={pkg.gameId}
                         gameName={pkg.gameId}
+                        packageEmoji={pkg.emoji}
                         amount={pkg.amount}
                         index={popularPackages.indexOf(pkg)}
                         size="lg"

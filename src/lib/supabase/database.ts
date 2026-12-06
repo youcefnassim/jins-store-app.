@@ -19,6 +19,7 @@ export type DbPackage = {
   game_id: string;
   label: string;
   price: number;
+  emoji?: string | null;
   popular?: boolean;
   created_at: string;
 };
@@ -158,33 +159,64 @@ export async function getGameBySlug(slug: string): Promise<DbGame | null> {
 // Packages
 // ──────────────────────────────────────────────
 
+async function fetchPackageEmojiMap(): Promise<Record<string, string>> {
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'package_emojis')
+      .maybeSingle();
+
+    if (error || !data?.value) return {};
+    if (typeof data.value === 'string') {
+      const parsed = JSON.parse(data.value) as unknown;
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    }
+    return typeof data.value === 'object' ? (data.value as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function getPackagesByGame(gameSlug: string): Promise<DbPackage[]> {
   // First get the game id from slug
   const game = await getGameBySlug(gameSlug);
   if (!game) return [];
 
-  const { data, error } = await supabase
-    .from('game_packages')
-    .select('*')
-    .eq('game_id', game.id)
-    .order('price', { ascending: true });
+  const [{ data, error }, emojiMap] = await Promise.all([
+    supabase
+      .from('game_packages')
+      .select('*')
+      .eq('game_id', game.id)
+      .order('price', { ascending: true }),
+    fetchPackageEmojiMap(),
+  ]);
 
   if (error) {
     console.error('getPackagesByGame error:', error.message);
     return [];
   }
-  return data ?? [];
+  return (data ?? []).map((pkg) => ({
+    ...pkg,
+    emoji: (pkg.id && emojiMap[pkg.id]) || pkg.emoji || null,
+  }));
 }
 
 export async function getPackageById(packageId: string): Promise<DbPackage | null> {
-  const { data, error } = await supabase
-    .from('game_packages')
-    .select('*')
-    .eq('id', packageId)
-    .single();
+  const [{ data, error }, emojiMap] = await Promise.all([
+    supabase
+      .from('game_packages')
+      .select('*')
+      .eq('id', packageId)
+      .single(),
+    fetchPackageEmojiMap(),
+  ]);
 
-  if (error) return null;
-  return data;
+  if (error || !data) return null;
+  return {
+    ...data,
+    emoji: (data.id && emojiMap[data.id]) || data.emoji || null,
+  };
 }
 
 // ──────────────────────────────────────────────

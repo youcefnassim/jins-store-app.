@@ -35,6 +35,7 @@ interface ShowcasePackage {
   id?: string;
   label: string;
   price: number;
+  emoji?: string | null;
   popular?: boolean;
 }
 
@@ -606,6 +607,7 @@ export function GamesShowcase({ initialGames, initialCategoryOrder }: GamesShowc
                         gameName={quickViewGame.name}
                         gameImageUrl={quickViewGame.image}
                         gameEmoji={quickViewGame.emoji}
+                        packageEmoji={pkg.emoji}
                         amount={pkg.label}
                         index={idx}
                         size="sm"

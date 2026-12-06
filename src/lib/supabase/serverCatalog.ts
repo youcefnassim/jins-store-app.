@@ -16,6 +16,7 @@ export interface StorefrontPackage {
   game_id?: string;
   label: string;
   price: number;
+  emoji?: string | null;
   popular?: boolean;
   active?: boolean;
   cost_usd?: number | null;
@@ -71,9 +72,10 @@ export const getCachedStorefrontCatalog = unstable_cache(
   async (): Promise<{ games: StorefrontGame[]; categoryOrder: string[] }> => {
     try {
       const supabase = getSupabaseAnon();
-      const [{ data: games, error: gamesError }, savedCategoryOrder] = await Promise.all([
+      const [{ data: games, error: gamesError }, savedCategoryOrder, packageEmojis] = await Promise.all([
         supabase.from('games').select('*, packages:game_packages(*)'),
         getSiteSetting<string[]>('category_order', []),
+        getSiteSetting<Record<string, string>>('package_emojis', {}),
       ]);
 
       if (gamesError) {
@@ -86,9 +88,12 @@ export const getCachedStorefrontCatalog = unstable_cache(
         image_url: resolveGameImageUrl(game.image_url, game.slug),
         category: (game.category || '').trim() || 'Jeux',
         sort_order: game.sort_order ?? 0,
-        packages: ((game.packages || []) as StorefrontPackage[]).sort(
-          (a, b) => (a.price || 0) - (b.price || 0)
-        ),
+        packages: ((game.packages || []) as StorefrontPackage[])
+          .map((pkg) => ({
+            ...pkg,
+            emoji: (pkg.id && packageEmojis[pkg.id]) || pkg.emoji || null,
+          }))
+          .sort((a, b) => (a.price || 0) - (b.price || 0)),
       }));
 
       const { games: formattedGames, categories: categoryOrder } = sortGamesWithCategories(

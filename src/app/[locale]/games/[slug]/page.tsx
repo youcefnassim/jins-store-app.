@@ -363,6 +363,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
                             gameName={game.name}
                             gameImageUrl={game.image_url}
                             gameEmoji={game.emoji}
+                            packageEmoji={pkg.emoji}
                             amount={pkg.label}
                             index={idx}
                             size="sm"

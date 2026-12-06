@@ -41,6 +41,7 @@ interface GamePackage {
   id?: string;
   label: string;
   price: number;
+  emoji?: string | null;
   cost_usd?: number;
   provider_code?: string;
   popular?: boolean;
@@ -68,6 +69,15 @@ interface GameFormState {
 
 const CATEGORY_PRESETS = ["Jeux", "Abonnements", "Cartes Cadeaux", "IPTV", "Logiciels"];
 
+const EMPTY_PACKAGE: GamePackage = {
+  label: "",
+  price: 0,
+  emoji: "",
+  cost_usd: 0,
+  provider_code: "",
+  popular: false,
+};
+
 const EMPTY_GAME_FORM: GameFormState = {
   name: "",
   slug: "",
@@ -76,6 +86,29 @@ const EMPTY_GAME_FORM: GameFormState = {
   category: "Jeux",
   sort_order: 0,
 };
+
+async function uploadAdminImageAsset(file: File, folder: "games" | "emojis"): Promise<string> {
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+    throw new Error("Format non supporté (JPG, PNG, WebP ou GIF uniquement)");
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error("Image trop lourde (maximum 5 Mo)");
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("folder", folder);
+
+  const res = await fetch("/api/admin/upload", {
+    method: "POST",
+    body: formData,
+  });
+  const data = await res.json();
+  if (!res.ok || !data?.url) {
+    throw new Error(data?.error || "Échec de l'upload de l'image");
+  }
+  return data.url as string;
+}
 
 function computeMinPaidPrice(packages: GamePackage[] | undefined): number | null {
   if (!packages || packages.length === 0) return null;
@@ -111,6 +144,7 @@ function GameFormModal({
 }: GameFormModalProps) {
   const isEdit = mode === "edit";
   const [uploadingField, setUploadingField] = useState<"image_url" | "emoji" | null>(null);
+  const [uploadingPkgIndex, setUploadingPkgIndex] = useState<number | null>(null);
 
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -121,36 +155,37 @@ function GameFormModal({
     e.target.value = "";
     if (!file) return;
 
-    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
-      toast.error("Format non supporté (JPG, PNG, WebP ou GIF uniquement)");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image trop lourde (maximum 5 Mo)");
-      return;
-    }
-
     setUploadingField(field);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", folder);
-
-      const res = await fetch("/api/admin/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.url) {
-        throw new Error(data?.error || "Échec de l'upload de l'image");
-      }
-
-      setGame((prev) => ({ ...prev, [field]: data.url }));
+      const url = await uploadAdminImageAsset(file, folder);
+      setGame((prev) => ({ ...prev, [field]: url }));
       toast.success(field === "emoji" ? "Émoji / icône uploadé avec succès !" : "Photo uploadée avec succès !");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Erreur lors de l'upload de l'image");
     } finally {
       setUploadingField(null);
+    }
+  };
+
+  const handlePackageEmojiUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    pkgIndex: number
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadingPkgIndex(pkgIndex);
+    try {
+      const url = await uploadAdminImageAsset(file, "emojis");
+      setPackages((prev) =>
+        prev.map((pkg, i) => (i === pkgIndex ? { ...pkg, emoji: url } : pkg))
+      );
+      toast.success("Émoji / photo de l'offre uploadé !");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de l'upload");
+    } finally {
+      setUploadingPkgIndex(null);
     }
   };
 
@@ -422,7 +457,7 @@ function GameFormModal({
               <Button
                 type="button"
                 onClick={() =>
-                  setPackages((prev) => [...prev, { label: "", price: 0, cost_usd: 0, provider_code: "", popular: false }])
+                  setPackages((prev) => [...prev, { ...EMPTY_PACKAGE }])
                 }
                 className="bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl h-10 px-4 shrink-0"
               >
@@ -435,6 +470,7 @@ function GameFormModal({
                 const costDzd = Math.round((pkg.cost_usd || 0) * usdRate);
                 const profitDzd = (pkg.price || 0) - costDzd;
                 const marginPct = (pkg.price || 0) > 0 ? Math.round((profitDzd / pkg.price) * 100) : 0;
+                const isUploadingPkg = uploadingPkgIndex === index;
 
                 return (
                   <div
@@ -490,6 +526,80 @@ function GameFormModal({
                           value={pkg.price}
                           onChange={(e) => updatePkg(index, "price", parseInt(e.target.value, 10) || 0)}
                           className="h-10 bg-black/40 border-white/10 rounded-xl text-[#27AE60] font-bold font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Per-offer custom emoji or uploaded photo */}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-white/5">
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <div
+                          className="relative w-10 h-10 rounded-xl bg-black/50 border border-white/15 flex items-center justify-center overflow-hidden p-1 shrink-0"
+                          title="Émoji ou photo de cette offre"
+                        >
+                          <GameEmoji
+                            key={pkg.emoji || `empty-${index}`}
+                            emoji={pkg.emoji}
+                            alt={pkg.label || "Offre"}
+                            imgClassName="w-full h-full object-contain rounded-md"
+                            textClassName="text-xl leading-none select-none"
+                            fallbackClassName="w-4 h-4 text-white/30"
+                          />
+                          {pkg.emoji && (
+                            <button
+                              type="button"
+                              onClick={() => updatePkg(index, "emoji", "")}
+                              title="Retirer l'émoji de cette offre"
+                              aria-label="Retirer l'émoji de cette offre"
+                              className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-black/85 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                          Émoji / Photo de l&apos;offre
+                        </span>
+                      </div>
+
+                      <div className="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+                        <div className="relative shrink-0">
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            onChange={(e) => handlePackageEmojiUpload(e, index)}
+                            disabled={uploadingField !== null || uploadingPkgIndex !== null}
+                            aria-label={`Uploader émoji ou photo pour ${pkg.label || `l'offre ${index + 1}`}`}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
+                          />
+                          <div
+                            className={`inline-flex items-center gap-1.5 border border-dashed rounded-lg px-2.5 h-8 text-xs font-semibold transition-colors ${
+                              isUploadingPkg
+                                ? "border-[#0097F4]/60 bg-[#0097F4]/15 text-[#0097F4]"
+                                : "border-white/20 bg-black/30 text-slate-300 hover:border-[#0097F4] hover:text-white hover:bg-[#0097F4]/10"
+                            }`}
+                          >
+                            {isUploadingPkg ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                <span>Upload...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-3.5 h-3.5 text-[#0097F4] shrink-0" />
+                                <span>
+                                  {isEmojiImageUrl(pkg.emoji) ? "Changer photo" : "Uploader émoji / photo"}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <Input
+                          value={pkg.emoji || ""}
+                          onChange={(e) => updatePkg(index, "emoji", e.target.value)}
+                          className="h-8 flex-1 min-w-[140px] bg-black/30 border-white/10 rounded-lg text-xs text-slate-200 placeholder:text-slate-600 font-mono"
+                          placeholder="👑 ou laisser vide"
                         />
                       </div>
                     </div>
@@ -554,7 +664,7 @@ function GameFormModal({
             </Button>
             <Button
               type="submit"
-              disabled={submitting || uploadingField !== null}
+              disabled={submitting || uploadingField !== null || uploadingPkgIndex !== null}
               className={`rounded-xl px-8 h-11 font-bold text-white shadow-lg ${
                 isEdit
                   ? "bg-[#0097F4] hover:bg-[#0072F4] shadow-sky-500/25"
@@ -600,14 +710,14 @@ export default function AdminGamesPage() {
   const [isAdding, setIsAdding] = useState(false);
   const [newGame, setNewGame] = useState<GameFormState>(EMPTY_GAME_FORM);
   const [newPackages, setNewPackages] = useState<GamePackage[]>([
-    { label: "", price: 0, cost_usd: 0, provider_code: "", popular: false },
+    { ...EMPTY_PACKAGE },
   ]);
 
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editGameId, setEditGameId] = useState("");
   const [editGame, setEditGame] = useState<GameFormState>(EMPTY_GAME_FORM);
-  const [editPackages, setEditPackages] = useState<GamePackage[]>([{ label: "", price: 0, popular: false }]);
+  const [editPackages, setEditPackages] = useState<GamePackage[]>([{ ...EMPTY_PACKAGE }]);
 
   const fetchGames = useCallback(async () => {
     try {
@@ -759,7 +869,7 @@ export default function AdminGamesPage() {
         }
         setIsAddOpen(false);
         setNewGame(EMPTY_GAME_FORM);
-        setNewPackages([{ label: "", price: 0, cost_usd: 0, provider_code: "", popular: false }]);
+        setNewPackages([{ ...EMPTY_PACKAGE }]);
         void fetchGames();
       } else {
         throw new Error(data.error);
@@ -781,7 +891,11 @@ export default function AdminGamesPage() {
       category: game.category || "Jeux",
       sort_order: game.sort_order || 0,
     });
-    setEditPackages(game.packages?.length > 0 ? [...game.packages] : [{ label: "", price: 0, popular: false }]);
+    setEditPackages(
+      game.packages?.length > 0
+        ? game.packages.map((p) => ({ ...p, emoji: p.emoji || "" }))
+        : [{ ...EMPTY_PACKAGE }]
+    );
     setIsEditOpen(true);
   };
 
@@ -1471,6 +1585,17 @@ export default function AdminGamesPage() {
                             className="flex items-center justify-between px-3 py-2 bg-white/[0.03] hover:bg-white/[0.06] rounded-xl transition-colors gap-2"
                           >
                             <div className="flex items-center gap-2 min-w-0">
+                              {pkg.emoji && (
+                                <span className="w-5 h-5 inline-flex items-center justify-center shrink-0">
+                                  <GameEmoji
+                                    emoji={pkg.emoji}
+                                    alt={pkg.label}
+                                    imgClassName="w-5 h-5 object-contain rounded"
+                                    textClassName="text-sm leading-none"
+                                    fallbackClassName="w-4 h-4 text-slate-500"
+                                  />
+                                </span>
+                              )}
                               <span className="text-xs sm:text-sm text-slate-200 truncate">{pkg.label}</span>
                               {pkg.popular && (
                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded shrink-0">

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
 import { CACHE_TAGS } from '@/lib/supabase/serverCatalog';
+import { getSiteSetting, saveSiteSetting } from '@/lib/settingsStore';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getClientIp } from '@/lib/rateLimit';
 import {
@@ -19,6 +20,16 @@ function sanitizeEmojiInput(raw: unknown): string {
   if (!trimmed) return '🎮';
   if (trimmed.startsWith('https://') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
     return sanitizeSafeImageUrl(trimmed) ?? '🎮';
+  }
+  return trimmed.slice(0, 24);
+}
+
+function sanitizeOptionalPackageEmoji(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('https://') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
+    return sanitizeSafeImageUrl(trimmed);
   }
   return trimmed.slice(0, 24);
 }
@@ -64,31 +75,36 @@ export async function POST(request: NextRequest) {
       type NewPkgInput = {
         label: string;
         price: number;
+        emoji?: string | null;
         cost_usd?: number;
         provider_code?: string | null;
         active?: boolean;
         popular?: boolean;
       };
-      const validPackages = (packages as NewPkgInput[])
-        .filter((pkg) => {
-          if (!pkg || typeof pkg.label !== 'string' || !pkg.label.trim()) return false;
-          return parseBoundedNumber(pkg.price, 0, 10_000_000) !== null;
-        })
-        .map((pkg) => ({
-          game_id: game.id,
-          label: String(pkg.label).trim().slice(0, 100),
-          price: Number(pkg.price),
-          cost_usd: parseBoundedNumber(pkg.cost_usd, 0, 100_000) ?? 0,
-          provider_code:
-            typeof pkg.provider_code === 'string' && pkg.provider_code.trim()
-              ? pkg.provider_code.trim().slice(0, 80)
-              : null,
-          active: pkg.active !== false,
-          popular: pkg.popular === true,
-        }));
+      const filteredPkgs = (packages as NewPkgInput[]).filter((pkg) => {
+        if (!pkg || typeof pkg.label !== 'string' || !pkg.label.trim()) return false;
+        return parseBoundedNumber(pkg.price, 0, 10_000_000) !== null;
+      });
+      const validPackages = filteredPkgs.map((pkg) => ({
+        game_id: game.id,
+        label: String(pkg.label).trim().slice(0, 100),
+        price: Number(pkg.price),
+        cost_usd: parseBoundedNumber(pkg.cost_usd, 0, 100_000) ?? 0,
+        provider_code:
+          typeof pkg.provider_code === 'string' && pkg.provider_code.trim()
+            ? pkg.provider_code.trim().slice(0, 80)
+            : null,
+        active: pkg.active !== false,
+        popular: pkg.popular === true,
+      }));
+      const pkgEmojis = filteredPkgs.map((pkg) => sanitizeOptionalPackageEmoji(pkg.emoji));
 
       if (validPackages.length > 0) {
-        const { error: pkgError } = await admin.from('game_packages').insert(validPackages);
+        let insertedRows: Array<{ id: string; label: string }> = [];
+        const { data: insertedPrimary, error: pkgError } = await admin
+          .from('game_packages')
+          .insert(validPackages)
+          .select('id, label');
         if (pkgError) {
           const basicPackages = validPackages.map(({ game_id, label, price, active, popular }) => ({
             game_id,
@@ -97,12 +113,30 @@ export async function POST(request: NextRequest) {
             active,
             popular,
           }));
-          const retry = await admin.from('game_packages').insert(basicPackages);
+          const retry = await admin
+            .from('game_packages')
+            .insert(basicPackages)
+            .select('id, label');
           if (retry.error) {
             console.error('Package insert error:', retry.error);
           } else {
             schemaMigrationNeeded = true;
+            insertedRows = (retry.data || []) as Array<{ id: string; label: string }>;
           }
+        } else {
+          insertedRows = (insertedPrimary || []) as Array<{ id: string; label: string }>;
+        }
+
+        if (insertedRows.length > 0 && pkgEmojis.some(Boolean)) {
+          const existingEmojiMap = await getSiteSetting<Record<string, string>>('package_emojis', {});
+          const nextEmojiMap = { ...existingEmojiMap };
+          insertedRows.forEach((row, idx) => {
+            const val = pkgEmojis[idx];
+            if (val && row.id) {
+              nextEmojiMap[row.id] = val;
+            }
+          });
+          await saveSiteSetting('package_emojis', nextEmojiMap);
         }
       }
     }
@@ -119,6 +153,7 @@ export async function POST(request: NextRequest) {
     });
 
     revalidateTag(CACHE_TAGS.catalog, 'max');
+    revalidateTag(CACHE_TAGS.settings, 'max');
     revalidatePath('/api/games');
     revalidatePath('/fr');
     revalidatePath('/en');
@@ -142,13 +177,32 @@ export async function DELETE(request: NextRequest) {
     if (!isValidUuid(id)) return adminJson({ error: "ID du jeu invalide." }, 400);
 
     const admin = getSupabaseAdmin();
-    const { data: existingGame } = await admin.from('games').select('name').eq('id', id).single();
+    const [{ data: existingGame }, { data: pkgRows }] = await Promise.all([
+      admin.from('games').select('name').eq('id', id).single(),
+      admin.from('game_packages').select('id').eq('game_id', id),
+    ]);
 
     await admin.from('game_packages').delete().eq('game_id', id);
     const { error } = await admin.from('games').delete().eq('id', id);
     if (error) {
       console.error('Game delete error:', error);
       return adminJson({ error: 'Échec de la suppression du jeu' }, 500);
+    }
+
+    const removedIds = (pkgRows || []).map((p) => p.id).filter(Boolean);
+    if (removedIds.length > 0) {
+      const existingMap = await getSiteSetting<Record<string, string>>('package_emojis', {});
+      let changed = false;
+      const nextMap = { ...existingMap };
+      for (const pkgId of removedIds) {
+        if (nextMap[pkgId] !== undefined) {
+          delete nextMap[pkgId];
+          changed = true;
+        }
+      }
+      if (changed) {
+        await saveSiteSetting('package_emojis', nextMap);
+      }
     }
 
     await logAdminAction({
@@ -163,6 +217,7 @@ export async function DELETE(request: NextRequest) {
     });
 
     revalidateTag(CACHE_TAGS.catalog, 'max');
+    revalidateTag(CACHE_TAGS.settings, 'max');
     revalidatePath('/api/games');
     revalidatePath('/fr');
     revalidatePath('/en');
@@ -215,6 +270,16 @@ export async function PUT(request: NextRequest) {
       .select('id, label, price')
       .eq('game_id', id);
 
+    type RawPkgInput = {
+      id?: string;
+      label?: string;
+      price?: number;
+      emoji?: string | null;
+      cost_usd?: number;
+      provider_code?: string | null;
+      active?: boolean;
+      popular?: boolean;
+    };
     type PackageInput = {
       id?: string;
       game_id: string;
@@ -225,12 +290,12 @@ export async function PUT(request: NextRequest) {
       active?: boolean;
       popular?: boolean;
     };
-    const incomingPackages: PackageInput[] = (packages as PackageInput[])
-      .filter((pkg) => {
-        if (!pkg || typeof pkg.label !== 'string' || !pkg.label.trim()) return false;
-        return parseBoundedNumber(pkg.price, 0, 10_000_000) !== null;
-      })
-      .map((pkg) => ({
+    const filteredIncoming = (packages as RawPkgInput[]).filter((pkg) => {
+      if (!pkg || typeof pkg.label !== 'string' || !pkg.label.trim()) return false;
+      return parseBoundedNumber(pkg.price, 0, 10_000_000) !== null;
+    });
+    const incomingPackagesWithEmoji = filteredIncoming.map((pkg) => ({
+      row: {
         id: isValidUuid(pkg.id) ? pkg.id : undefined,
         game_id: id,
         label: String(pkg.label).trim().slice(0, 100),
@@ -242,7 +307,9 @@ export async function PUT(request: NextRequest) {
             : null,
         active: pkg.active !== false,
         popular: pkg.popular === true,
-      }));
+      } satisfies PackageInput,
+      emoji: sanitizeOptionalPackageEmoji(pkg.emoji),
+    }));
 
     const stripExtendedCols = (list: PackageInput[]) =>
       list.map((pkg) => ({
@@ -254,8 +321,10 @@ export async function PUT(request: NextRequest) {
         popular: pkg.popular,
       }));
 
-    const withId = incomingPackages.filter((p) => p.id);
-    const withoutId = incomingPackages.filter((p) => !p.id);
+    const withIdItems = incomingPackagesWithEmoji.filter((item) => Boolean(item.row.id));
+    const withoutIdItems = incomingPackagesWithEmoji.filter((item) => !item.row.id);
+    const withId = withIdItems.map((item) => item.row);
+    const withoutId = withoutIdItems.map((item) => item.row);
     let schemaMigrationNeeded = false;
 
     if (withId.length > 0) {
@@ -274,17 +343,25 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    let insertedNewRows: Array<{ id: string; label: string }> = [];
     if (withoutId.length > 0) {
-      const { error: insertPkgError } = await admin.from('game_packages').insert(withoutId);
+      const { data: insertedPrimary, error: insertPkgError } = await admin
+        .from('game_packages')
+        .insert(withoutId)
+        .select('id, label');
       if (insertPkgError) {
         const retry = await admin
           .from('game_packages')
-          .insert(stripExtendedCols(withoutId));
+          .insert(stripExtendedCols(withoutId))
+          .select('id, label');
         if (retry.error) {
           console.error('Package insert error:', retry.error);
           return adminJson({ error: "Échec de l'insertion des nouveaux forfaits" }, 500);
         }
         schemaMigrationNeeded = true;
+        insertedNewRows = (retry.data || []) as Array<{ id: string; label: string }>;
+      } else {
+        insertedNewRows = (insertedPrimary || []) as Array<{ id: string; label: string }>;
       }
     }
 
@@ -296,22 +373,63 @@ export async function PUT(request: NextRequest) {
       await admin.from('game_packages').delete().in('id', toDelete);
     }
 
+    // Sync per-offer custom emojis / photos in site_settings
+    const existingPkgEmojiMap = await getSiteSetting<Record<string, string>>('package_emojis', {});
+    const nextPkgEmojiMap = { ...existingPkgEmojiMap };
+    let pkgEmojiMapChanged = false;
+
+    for (const item of withIdItems) {
+      const pkgId = item.row.id!;
+      if (item.emoji) {
+        if (nextPkgEmojiMap[pkgId] !== item.emoji) {
+          nextPkgEmojiMap[pkgId] = item.emoji;
+          pkgEmojiMapChanged = true;
+        }
+      } else if (nextPkgEmojiMap[pkgId] !== undefined) {
+        delete nextPkgEmojiMap[pkgId];
+        pkgEmojiMapChanged = true;
+      }
+    }
+
+    insertedNewRows.forEach((row, idx) => {
+      const emojiVal = withoutIdItems[idx]?.emoji;
+      if (emojiVal && row.id) {
+        nextPkgEmojiMap[row.id] = emojiVal;
+        pkgEmojiMapChanged = true;
+      }
+    });
+
+    for (const deletedId of toDelete) {
+      if (nextPkgEmojiMap[deletedId] !== undefined) {
+        delete nextPkgEmojiMap[deletedId];
+        pkgEmojiMapChanged = true;
+      }
+    }
+
+    if (pkgEmojiMapChanged) {
+      await saveSiteSetting('package_emojis', nextPkgEmojiMap);
+    }
+
     await logAdminAction({
       adminId: guard.user.id,
       adminEmail: guard.user.email || 'admin',
       action: 'UPDATE_GAME',
       targetType: 'games',
       targetId: id,
-      details: { name, slug, packageCount: incomingPackages.length },
+      details: { name, slug, packageCount: incomingPackagesWithEmoji.length },
       ipAddress: getClientIp(request),
       userAgent: request.headers.get('user-agent'),
     });
 
     revalidateTag(CACHE_TAGS.catalog, 'max');
+    revalidateTag(CACHE_TAGS.settings, 'max');
     revalidatePath('/api/games');
     revalidatePath('/fr');
     revalidatePath('/en');
     revalidatePath('/ar');
+    revalidatePath(`/fr/games/${slug}`);
+    revalidatePath(`/en/games/${slug}`);
+    revalidatePath(`/ar/games/${slug}`);
     return adminJson({ success: true, schemaMigrationNeeded });
   } catch (err: unknown) {
     console.error('Unexpected game PUT error:', err);

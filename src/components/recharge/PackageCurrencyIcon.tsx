@@ -10,6 +10,7 @@ export interface PackageCurrencyIconProps {
   gameName?: string | null;
   gameImageUrl?: string | null;
   gameEmoji?: string | null;
+  packageEmoji?: string | null;
   amount: string | number;
   index?: number;
   size?: "sm" | "md" | "lg";
@@ -109,6 +110,7 @@ export function PackageCurrencyIcon({
   gameName,
   gameImageUrl,
   gameEmoji,
+  packageEmoji,
   amount,
   index = 0,
   size = "md",
@@ -125,7 +127,38 @@ export function PackageCurrencyIcon({
       ? "w-16 h-16"
       : "w-14 h-12 sm:w-16 sm:h-14";
 
-  // 0. Custom uploaded icon/emoji from Admin overrides package graphic seamlessly
+  // 0a. Per-offer / package custom uploaded photo or emoji overrides game defaults
+  const normalizedPkgEmoji = typeof packageEmoji === "string" ? packageEmoji.trim() : "";
+  if (normalizedPkgEmoji && isEmojiImageUrl(normalizedPkgEmoji)) {
+    const dim = size === "sm" ? 40 : size === "lg" ? 64 : 52;
+    return (
+      <img
+        src={normalizedPkgEmoji}
+        alt={String(amount)}
+        width={dim}
+        height={dim}
+        referrerPolicy="no-referrer"
+        className={`${sizeClass} rounded-xl object-contain drop-shadow-[0_4px_14px_rgba(14,165,233,0.45)] group-hover:scale-110 transition-transform duration-300`}
+        loading="lazy"
+        decoding="async"
+      />
+    );
+  }
+
+  if (normalizedPkgEmoji) {
+    const textSize =
+      size === "sm" ? "text-2xl" : size === "lg" ? "text-4xl" : "text-3xl sm:text-4xl";
+    return (
+      <span
+        className={`${sizeClass} inline-flex items-center justify-center ${textSize} leading-none select-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.35)] group-hover:scale-110 transition-transform duration-300`}
+        aria-hidden="true"
+      >
+        {normalizedPkgEmoji}
+      </span>
+    );
+  }
+
+  // 0b. Custom uploaded game-level icon/emoji from Admin overrides package graphic seamlessly
   if (isEmojiImageUrl(gameEmoji)) {
     const dim = size === "sm" ? 40 : size === "lg" ? 64 : 52;
     return (

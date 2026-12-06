@@ -28,9 +28,10 @@ export async function GET(request: NextRequest) {
     }
 
     const supabase = getSupabaseAnon();
-    const [{ data: games, error: gamesError }, savedCategoryOrder] = await Promise.all([
+    const [{ data: games, error: gamesError }, savedCategoryOrder, packageEmojis] = await Promise.all([
       supabase.from('games').select('*, packages:game_packages(*)'),
       getSiteSetting<string[]>('category_order', []),
+      getSiteSetting<Record<string, string>>('package_emojis', {}),
     ]);
 
     if (gamesError) {
@@ -46,9 +47,12 @@ export async function GET(request: NextRequest) {
       image_url: resolveGameImageUrl(game.image_url, game.slug),
       category: (game.category || '').trim() || 'Jeux',
       sort_order: game.sort_order ?? 0,
-      packages: (game.packages || []).sort(
-        (a: { price?: number }, b: { price?: number }) => (a.price || 0) - (b.price || 0)
-      ),
+      packages: ((game.packages || []) as Array<{ id?: string; price?: number; emoji?: string | null }>)
+        .map((pkg) => ({
+          ...pkg,
+          emoji: (pkg.id && packageEmojis[pkg.id]) || pkg.emoji || null,
+        }))
+        .sort((a, b) => (a.price || 0) - (b.price || 0)),
     }));
 
     const { games: formattedGames, categories: categoryOrder } = sortGamesWithCategories(
