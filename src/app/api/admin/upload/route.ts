@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
     const rawFolder = formData.get('folder');
-    const folder = rawFolder === 'games' ? 'games' : '';
+    const folder = rawFolder === 'games' ? 'games' : rawFolder === 'emojis' ? 'emojis' : '';
 
     if (!file) {
       return adminJson({ error: 'Aucun fichier fourni' }, 400);
@@ -61,7 +61,12 @@ export async function POST(request: NextRequest) {
     await logAdminAction({
       adminId: guard.user.id,
       adminEmail: guard.user.email || 'admin',
-      action: folder === 'games' ? 'UPLOAD_GAME_IMAGE' : 'UPLOAD_BANNER_IMAGE',
+      action:
+        folder === 'games'
+          ? 'UPLOAD_GAME_IMAGE'
+          : folder === 'emojis'
+          ? 'UPLOAD_GAME_EMOJI'
+          : 'UPLOAD_BANNER_IMAGE',
       targetType: 'storage',
       targetId: fileName,
       details: { size: file.size, mime: magic.mime, folder: folder || 'banners' },

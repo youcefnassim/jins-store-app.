@@ -12,6 +12,16 @@ import {
 
 const SLUG_REGEX = /^[a-z0-9-]{2,80}$/;
 
+function sanitizeEmojiInput(raw: unknown): string {
+  if (typeof raw !== 'string') return '🎮';
+  const trimmed = raw.trim();
+  if (!trimmed) return '🎮';
+  if (trimmed.startsWith('https://') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
+    return sanitizeSafeImageUrl(trimmed) ?? '🎮';
+  }
+  return trimmed.slice(0, 24);
+}
+
 export async function POST(request: NextRequest) {
   try {
     const guard = await guardAdminRequest(request, {
@@ -24,7 +34,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
     const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase().slice(0, 80) : '';
-    const emoji = typeof body.emoji === 'string' ? body.emoji.trim().slice(0, 10) : '🎮';
+    const emoji = sanitizeEmojiInput(body.emoji);
     const image_url = sanitizeSafeImageUrl(body.image_url) ?? '';
     const category = typeof body.category === 'string' ? body.category.trim().slice(0, 50) : 'Jeux';
     const sort_order = parseBoundedInt(body.sort_order, -100, 1000) ?? 0;
@@ -169,7 +179,7 @@ export async function PUT(request: NextRequest) {
 
     const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
     const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase().slice(0, 80) : '';
-    const emoji = typeof body.emoji === 'string' ? body.emoji.trim().slice(0, 10) : '🎮';
+    const emoji = sanitizeEmojiInput(body.emoji);
     const image_url = sanitizeSafeImageUrl(body.image_url) ?? '';
     const category = typeof body.category === 'string' ? body.category.trim().slice(0, 50) : 'Jeux';
     const sort_order = parseBoundedInt(body.sort_order, -100, 1000) ?? 0;

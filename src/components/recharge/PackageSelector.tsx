@@ -24,6 +24,7 @@ interface PackageSelectorProps {
   gameSlug?: string;
   gameName?: string;
   gameImageUrl?: string;
+  gameEmoji?: string;
 }
 
 export function PackageSelector({ 
@@ -37,6 +38,7 @@ export function PackageSelector({
   gameSlug,
   gameName = "Mobile Legends",
   gameImageUrl,
+  gameEmoji,
 }: PackageSelectorProps) {
   const t = useTranslations("PackageSelector");
   const [packages, setPackages] = useState<Package[]>([]);
@@ -243,6 +245,7 @@ export function PackageSelector({
                         gameSlug={effectiveSlug}
                         gameName={gameName}
                         gameImageUrl={gameImageUrl}
+                        gameEmoji={gameEmoji}
                         amount={pkg.amount}
                         index={packages.indexOf(pkg)}
                         size="md"

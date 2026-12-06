@@ -3,11 +3,13 @@
 import { useId } from "react";
 import { getDiamondTierImage } from "@/lib/diamond-tiers";
 import { resolveGameImageUrl } from "@/lib/supabase/database";
+import { isEmojiImageUrl } from "@/components/ui/GameImage";
 
 export interface PackageCurrencyIconProps {
   gameSlug?: string | null;
   gameName?: string | null;
   gameImageUrl?: string | null;
+  gameEmoji?: string | null;
   amount: string | number;
   index?: number;
   size?: "sm" | "md" | "lg";
@@ -106,6 +108,7 @@ export function PackageCurrencyIcon({
   gameSlug,
   gameName,
   gameImageUrl,
+  gameEmoji,
   amount,
   index = 0,
   size = "md",
@@ -121,6 +124,22 @@ export function PackageCurrencyIcon({
       : size === "lg"
       ? "w-16 h-16"
       : "w-14 h-12 sm:w-16 sm:h-14";
+
+  // 0. Custom uploaded icon/emoji from Admin overrides package graphic seamlessly
+  if (isEmojiImageUrl(gameEmoji)) {
+    const dim = size === "sm" ? 40 : size === "lg" ? 64 : 52;
+    return (
+      <img
+        src={gameEmoji.trim()}
+        alt={gameName || String(amount)}
+        width={dim}
+        height={dim}
+        referrerPolicy="no-referrer"
+        className={`${sizeClass} rounded-xl object-contain drop-shadow-[0_4px_14px_rgba(14,165,233,0.45)] group-hover:scale-110 transition-transform duration-300`}
+        loading="lazy"
+      />
+    );
+  }
 
   // 1. Mobile Legends keeps its dedicated 3D diamond spritesheet
   if (theme === "mlbb") {

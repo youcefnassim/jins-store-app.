@@ -29,7 +29,7 @@ import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { GameImage } from "@/components/ui/GameImage";
+import { GameEmoji, GameImage, isEmojiImageUrl } from "@/components/ui/GameImage";
 import {
   resolveOrderedCategories,
   sortGamesWithCategories,
@@ -109,9 +109,13 @@ function GameFormModal({
   onSubmit,
 }: GameFormModalProps) {
   const isEdit = mode === "edit";
-  const [isUploading, setIsUploading] = useState(false);
+  const [uploadingField, setUploadingField] = useState<"image_url" | "emoji" | null>(null);
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    folder: "games" | "emojis",
+    field: "image_url" | "emoji"
+  ) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -125,11 +129,11 @@ function GameFormModal({
       return;
     }
 
-    setIsUploading(true);
+    setUploadingField(field);
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("folder", "games");
+      formData.append("folder", folder);
 
       const res = await fetch("/api/admin/upload", {
         method: "POST",
@@ -137,15 +141,15 @@ function GameFormModal({
       });
       const data = await res.json();
       if (!res.ok || !data?.url) {
-        throw new Error(data?.error || "Échec de l'upload de la photo");
+        throw new Error(data?.error || "Échec de l'upload de l'image");
       }
 
-      setGame((prev) => ({ ...prev, image_url: data.url }));
-      toast.success("Photo uploadée avec succès !");
+      setGame((prev) => ({ ...prev, [field]: data.url }));
+      toast.success(field === "emoji" ? "Émoji / icône uploadé avec succès !" : "Photo uploadée avec succès !");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Erreur lors de l'upload de la photo");
+      toast.error(err instanceof Error ? err.message : "Erreur lors de l'upload de l'image");
     } finally {
-      setIsUploading(false);
+      setUploadingField(null);
     }
   };
 
@@ -206,28 +210,91 @@ function GameFormModal({
             </div>
           </div>
 
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
-              <div className="sm:col-span-3">
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-start">
+              {/* Emoji / Currency Icon Uploader */}
+              <div>
                 <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
-                  Émoji
+                  Émoji / Icône (Upload ou texte)
                 </label>
-                <Input
-                  required
-                  value={game.emoji}
-                  onChange={(e) => setGame({ ...game, emoji: e.target.value })}
-                  className="h-11 bg-black/40 border-white/10 rounded-xl text-white text-center text-lg"
-                  placeholder="💎"
-                />
+                <div className="flex items-start gap-3">
+                  <div
+                    className="relative w-16 h-16 rounded-xl bg-slate-950 border border-white/15 overflow-hidden flex items-center justify-center p-1.5 shrink-0"
+                    title="Aperçu de l'émoji"
+                  >
+                    <GameEmoji
+                      key={game.emoji || "default"}
+                      emoji={game.emoji}
+                      alt={game.name || "Émoji"}
+                      imgClassName="max-w-full max-h-full object-contain rounded-lg"
+                      textClassName="text-2xl leading-none"
+                      fallbackClassName="w-7 h-7 text-white/40"
+                    />
+                    {isEmojiImageUrl(game.emoji) && (
+                      <button
+                        type="button"
+                        onClick={() => setGame({ ...game, emoji: "🎮" })}
+                        title="Revenir à l'émoji par défaut"
+                        aria-label="Retirer l'icône uploadée"
+                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex-1 space-y-2 min-w-0">
+                    <div className="relative">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={(e) => handleImageUpload(e, "emojis", "emoji")}
+                        disabled={uploadingField !== null}
+                        aria-label="Uploader un émoji ou icône"
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
+                      />
+                      <div
+                        className={`flex items-center justify-center gap-2 border-2 border-dashed rounded-xl px-3 py-2 text-xs transition-colors ${
+                          uploadingField === "emoji"
+                            ? "border-[#0097F4]/50 bg-[#0097F4]/10 text-[#0097F4]"
+                            : "border-white/20 bg-white/5 text-slate-300 hover:border-[#0097F4] hover:text-white hover:bg-[#0097F4]/10"
+                        }`}
+                      >
+                        {uploadingField === "emoji" ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            <span className="font-semibold truncate">Upload émoji...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-3.5 h-3.5 text-[#0097F4] shrink-0" />
+                            <span className="font-semibold truncate">
+                              {isEmojiImageUrl(game.emoji) ? "Changer l'icône" : "Uploader émoji"}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <Input
+                      required
+                      value={game.emoji}
+                      onChange={(e) => setGame({ ...game, emoji: e.target.value })}
+                      className="h-8 bg-black/30 border-white/10 rounded-lg text-xs text-slate-200 placeholder:text-slate-600 font-mono"
+                      placeholder="💎 ou URL uploadée"
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div className="sm:col-span-9">
+              {/* Cover Image Uploader */}
+              <div>
                 <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">
                   Photo de couverture (Upload direct)
                 </label>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+                <div className="flex items-start gap-3">
                   <div
-                    className="relative w-20 h-20 rounded-xl bg-slate-950 border border-white/15 overflow-hidden flex items-center justify-center p-1.5 shrink-0"
+                    className="relative w-16 h-16 rounded-xl bg-slate-950 border border-white/15 overflow-hidden flex items-center justify-center p-1.5 shrink-0"
                     title="Aperçu de la photo"
                   >
                     <GameImage
@@ -244,54 +311,53 @@ function GameFormModal({
                         onClick={() => setGame({ ...game, image_url: "" })}
                         title="Retirer l'image"
                         aria-label="Retirer l'image"
-                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-2.5 h-2.5" />
                       </button>
                     )}
                   </div>
 
-                  <div className="flex-1 space-y-2">
+                  <div className="flex-1 space-y-2 min-w-0">
                     <div className="relative">
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp,image/gif"
-                        onChange={handlePhotoUpload}
-                        disabled={isUploading}
+                        onChange={(e) => handleImageUpload(e, "games", "image_url")}
+                        disabled={uploadingField !== null}
                         aria-label="Uploader une photo de couverture"
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
                       />
                       <div
-                        className={`flex items-center justify-center gap-2.5 border-2 border-dashed rounded-xl px-4 py-3 text-sm transition-colors ${
-                          isUploading
+                        className={`flex items-center justify-center gap-2 border-2 border-dashed rounded-xl px-3 py-2 text-xs transition-colors ${
+                          uploadingField === "image_url"
                             ? "border-[#0097F4]/50 bg-[#0097F4]/10 text-[#0097F4]"
                             : "border-white/20 bg-white/5 text-slate-300 hover:border-[#0097F4] hover:text-white hover:bg-[#0097F4]/10"
                         }`}
                       >
-                        {isUploading ? (
+                        {uploadingField === "image_url" ? (
                           <>
-                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                            <span className="font-semibold">Upload de la photo en cours...</span>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            <span className="font-semibold truncate">Upload photo...</span>
                           </>
                         ) : (
                           <>
-                            <Upload className="w-4 h-4 text-[#0097F4] shrink-0" />
-                            <span className="font-semibold">
-                              {game.image_url ? "Changer la photo (Upload)" : "Uploader une photo"}
+                            <Upload className="w-3.5 h-3.5 text-[#0097F4] shrink-0" />
+                            <span className="font-semibold truncate">
+                              {game.image_url ? "Changer la photo" : "Uploader photo"}
                             </span>
-                            <span className="text-[11px] text-slate-400 hidden sm:inline">(PNG, JPG, WebP)</span>
                           </>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <Input
                         value={game.image_url}
                         onChange={(e) => setGame({ ...game, image_url: e.target.value })}
                         className="h-8 bg-black/30 border-white/10 rounded-lg text-xs text-slate-300 placeholder:text-slate-600 font-mono"
-                        placeholder="Ou coller une URL / chemin (/images/games/...)"
+                        placeholder="/images/games/... ou URL"
                       />
                     </div>
                   </div>
@@ -487,7 +553,7 @@ function GameFormModal({
             </Button>
             <Button
               type="submit"
-              disabled={submitting || isUploading}
+              disabled={submitting || uploadingField !== null}
               className={`rounded-xl px-8 h-11 font-bold text-white shadow-lg ${
                 isEdit
                   ? "bg-[#0097F4] hover:bg-[#0072F4] shadow-sky-500/25"

@@ -43,6 +43,7 @@ export function RechargeStepper() {
   const gameSlug = searchParams.get('game') || 'mobile-legends';
   const [gameName, setGameName] = useState<string>('Mobile Legends');
   const [gameImageUrl, setGameImageUrl] = useState<string | undefined>(undefined);
+  const [gameEmoji, setGameEmoji] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     // Fetch game metadata from DB based on slug
@@ -50,10 +51,11 @@ export function RechargeStepper() {
       .then(r => r.json())
       .then(data => {
         const game = Array.isArray(data.games)
-          ? data.games.find((g: { slug: string; name: string; image_url?: string }) => g.slug === gameSlug)
+          ? data.games.find((g: { slug: string; name: string; image_url?: string; emoji?: string }) => g.slug === gameSlug)
           : null;
         if (game?.name) setGameName(game.name);
         if (game?.image_url) setGameImageUrl(game.image_url);
+        if (game?.emoji) setGameEmoji(game.emoji);
       })
       .catch(() => {});
   }, [gameSlug]);
@@ -328,6 +330,7 @@ export function RechargeStepper() {
                     gameSlug={gameSlug}
                     gameName={gameName}
                     gameImageUrl={gameImageUrl}
+                    gameEmoji={gameEmoji}
                   />
                 </motion.div>
               ) : (

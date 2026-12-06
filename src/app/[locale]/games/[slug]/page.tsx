@@ -7,7 +7,7 @@ import { Link } from "@/i18n/routing";
 import { siteConfig } from "@/config/site";
 import { ArrowLeft, Copy, Flame, Gamepad2, HelpCircle, Info, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
-import { GameImage } from "@/components/ui/GameImage";
+import { GameEmoji, GameImage } from "@/components/ui/GameImage";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 interface GameDetailPageProps {
@@ -205,12 +205,14 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
                     />
                   </>
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-indigo-950 to-purple-950">
-                    {game.emoji ? (
-                      <span className="text-7xl">{game.emoji}</span>
-                    ) : (
-                      <Gamepad2 className="w-20 h-20 text-primary" />
-                    )}
+                  <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-indigo-950 to-purple-950 p-4">
+                    <GameEmoji
+                      emoji={game.emoji}
+                      alt={game.name}
+                      imgClassName="max-w-[75%] max-h-[75%] object-contain"
+                      textClassName="text-7xl"
+                      fallbackClassName="w-20 h-20 text-primary"
+                    />
                   </div>
                 )}
                 <div className="absolute bottom-3 inset-x-3 text-center z-20">
@@ -360,6 +362,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
                             gameSlug={game.slug}
                             gameName={game.name}
                             gameImageUrl={game.image_url}
+                            gameEmoji={game.emoji}
                             amount={pkg.label}
                             index={idx}
                             size="sm"

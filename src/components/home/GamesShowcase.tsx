@@ -15,7 +15,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { GameImage } from "@/components/ui/GameImage";
+import { GameEmoji, GameImage, isEmojiImageUrl } from "@/components/ui/GameImage";
 import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
 import {
   LOCAL_GAME_IMAGE_FALLBACKS,
@@ -453,9 +453,14 @@ export function GamesShowcase() {
                         <h3 className="w-full mb-1">
                           <Link
                             href={game.link}
-                            className="block font-extrabold uppercase tracking-tight text-xs sm:text-base md:text-[17px] text-slate-900 dark:text-white group-hover:text-[#0097F4] transition-colors line-clamp-1"
+                            className="inline-flex items-center justify-center gap-1.5 max-w-full font-extrabold uppercase tracking-tight text-xs sm:text-base md:text-[17px] text-slate-900 dark:text-white group-hover:text-[#0097F4] transition-colors"
                           >
-                            {game.name}
+                            {isEmojiImageUrl(game.emoji) && (
+                              <span className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 inline-flex items-center justify-center">
+                                <GameEmoji emoji={game.emoji} alt={game.name} imgClassName="w-full h-full object-contain rounded-sm" />
+                              </span>
+                            )}
+                            <span className="truncate">{game.name}</span>
                           </Link>
                         </h3>
 
@@ -590,6 +595,7 @@ export function GamesShowcase() {
                         gameSlug={quickViewGame.slug}
                         gameName={quickViewGame.name}
                         gameImageUrl={quickViewGame.image}
+                        gameEmoji={quickViewGame.emoji}
                         amount={pkg.label}
                         index={idx}
                         size="sm"

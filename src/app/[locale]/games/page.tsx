@@ -7,7 +7,7 @@ import { Gamepad2, Search, Loader2, ArrowUpDown } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Tilt from "react-parallax-tilt";
 import { useTranslations } from "next-intl";
-import { GameImage } from "@/components/ui/GameImage";
+import { GameEmoji, GameImage } from "@/components/ui/GameImage";
 import { resolveOrderedCategories, sortGamesWithCategories } from "@/lib/supabase/database";
 
 interface Game {
@@ -250,8 +250,14 @@ export default function GamesPage() {
                                   />
                                 </>
                               ) : (
-                                <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-indigo-950">
-                                  {game.emoji ? <span className="text-6xl">{game.emoji}</span> : <Gamepad2 className="w-16 h-16 text-white/20" />}
+                                <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-indigo-950 p-3">
+                                  <GameEmoji
+                                    emoji={game.emoji}
+                                    alt={game.name}
+                                    imgClassName="max-w-[75%] max-h-[75%] object-contain"
+                                    textClassName="text-6xl"
+                                    fallbackClassName="w-16 h-16 text-white/20"
+                                  />
                                 </div>
                               )}
 
