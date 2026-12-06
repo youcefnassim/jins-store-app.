@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
+import { CACHE_TAGS } from '@/lib/supabase/serverCatalog';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getClientIp } from '@/lib/rateLimit';
 import {
@@ -117,7 +118,11 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.catalog, 'max');
     revalidatePath('/api/games');
+    revalidatePath('/fr');
+    revalidatePath('/en');
+    revalidatePath('/ar');
     return adminJson({ success: true, game, schemaMigrationNeeded });
   } catch (err: unknown) {
     console.error('Unexpected game POST error:', err);
@@ -157,7 +162,11 @@ export async function DELETE(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.catalog, 'max');
     revalidatePath('/api/games');
+    revalidatePath('/fr');
+    revalidatePath('/en');
+    revalidatePath('/ar');
     return adminJson({ success: true });
   } catch (err: unknown) {
     console.error('Unexpected game DELETE error:', err);
@@ -298,7 +307,11 @@ export async function PUT(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.catalog, 'max');
     revalidatePath('/api/games');
+    revalidatePath('/fr');
+    revalidatePath('/en');
+    revalidatePath('/ar');
     return adminJson({ success: true, schemaMigrationNeeded });
   } catch (err: unknown) {
     console.error('Unexpected game PUT error:', err);

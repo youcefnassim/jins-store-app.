@@ -4,6 +4,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Star, Quote } from "lucide-react";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import {
+  CACHE_KEYS,
+  fetchReviewsClient,
+  seedClientCache,
+} from "@/lib/clientCache";
+import type { StorefrontReview } from "@/lib/supabase/serverCatalog";
 
 interface Review {
   id: string;
@@ -19,26 +25,32 @@ const DEFAULT_REVIEWS: Review[] = [
   { id: '3', name: 'Yacine K.', game: 'PUBG Mobile', rating: 5, comment: 'Service client très réactif sur WhatsApp. Je recommande à 100%.' },
 ];
 
-export function ReviewCarousel() {
-  const [reviews, setReviews] = useState<Review[]>(DEFAULT_REVIEWS);
+export function ReviewCarousel({ initialReviews }: { initialReviews?: StorefrontReview[] }) {
+  const hasServerReviews = Boolean(initialReviews && initialReviews.length > 0);
+  const [reviews, setReviews] = useState<Review[]>(() =>
+    hasServerReviews ? (initialReviews as Review[]) : DEFAULT_REVIEWS
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
-    const fetchReviews = async () => {
-      try {
-        const res = await fetch('/api/reviews');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.reviews && data.reviews.length > 0) {
-            setReviews(data.reviews);
-          }
+    if (hasServerReviews && initialReviews) {
+      seedClientCache(CACHE_KEYS.reviews, initialReviews);
+      return;
+    }
+
+    let cancelled = false;
+    fetchReviewsClient()
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          setReviews(list);
         }
-      } catch (err) {
-        // Fallback default reviews remain active
-      }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
     };
-    fetchReviews();
-  }, []);
+  }, [hasServerReviews, initialReviews]);
 
   useEffect(() => {
     if (reviews.length <= 1) return;

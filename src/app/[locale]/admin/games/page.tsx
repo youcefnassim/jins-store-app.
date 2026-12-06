@@ -34,6 +34,7 @@ import {
   resolveOrderedCategories,
   sortGamesWithCategories,
 } from "@/lib/supabase/database";
+import { invalidateClientCatalogCache } from "@/lib/clientCache";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 
 interface GamePackage {
@@ -707,16 +708,21 @@ export default function AdminGamesPage() {
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`Voulez-vous vraiment supprimer le jeu ${name} ?`)) return;
 
+    const prevGames = games;
+    setGames((prev) => prev.filter((g) => g.id !== id));
+
     try {
       const res = await fetch(`/api/admin/games?id=${id}`, { method: "DELETE" });
       const data = await res.json();
       if (res.ok) {
+        invalidateClientCatalogCache();
         toast.success("Jeu supprimé avec succès !");
-        await fetchGames();
+        void fetchGames();
       } else {
         throw new Error(data.error);
       }
     } catch (err: unknown) {
+      setGames(prevGames);
       toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression.");
     }
   };
@@ -732,6 +738,20 @@ export default function AdminGamesPage() {
       });
       const data = await res.json();
       if (res.ok) {
+        invalidateClientCatalogCache();
+        if (data.game) {
+          const optimisticCreated: Game = {
+            ...data.game,
+            packages: newPackages,
+          };
+          const { games: sortedNext, categories: nextCats } = sortGamesWithCategories(
+            [...games, optimisticCreated],
+            savedCategoryOrder
+          );
+          setGames(sortedNext);
+          setSavedCategoryOrder(nextCats);
+          setOrderedCategories(nextCats);
+        }
         if (data.schemaMigrationNeeded) {
           toast.warning("Jeu ajouté, mais exécutez supabase-migration-v3.sql dans Supabase pour sauvegarder Coût ($) et ID MooGold.");
         } else {
@@ -740,7 +760,7 @@ export default function AdminGamesPage() {
         setIsAddOpen(false);
         setNewGame(EMPTY_GAME_FORM);
         setNewPackages([{ label: "", price: 0, cost_usd: 0, provider_code: "", popular: false }]);
-        await fetchGames();
+        void fetchGames();
       } else {
         throw new Error(data.error);
       }
@@ -767,26 +787,53 @@ export default function AdminGamesPage() {
 
   const handleUpdateGame = async (e: React.FormEvent) => {
     e.preventDefault();
+    const prevGames = games;
+    const prevCategories = savedCategoryOrder;
+    const payload = { id: editGameId, ...editGame, packages: editPackages };
+
+    const optimisticList = games.map((g) =>
+      g.id === editGameId
+        ? {
+            ...g,
+            ...editGame,
+            packages: editPackages.filter((p) => p.label.trim()),
+          }
+        : g
+    );
+    const { games: sortedOptimistic, categories: optimisticCats } = sortGamesWithCategories(
+      optimisticList,
+      savedCategoryOrder
+    );
+
+    setGames(sortedOptimistic);
+    setSavedCategoryOrder(optimisticCats);
+    setOrderedCategories(optimisticCats);
+    setIsEditOpen(false);
     setIsEditing(true);
+
     try {
       const res = await fetch("/api/admin/games", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editGameId, ...editGame, packages: editPackages }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (res.ok) {
+        invalidateClientCatalogCache();
         if (data.schemaMigrationNeeded) {
           toast.warning("Jeu mis à jour, mais exécutez supabase-migration-v3.sql dans Supabase pour sauvegarder Coût ($) et ID MooGold.");
         } else {
           toast.success("Jeu mis à jour et synchronisé avec l'accueil !");
         }
-        setIsEditOpen(false);
-        await fetchGames();
+        void fetchGames();
       } else {
         throw new Error(data.error);
       }
     } catch (err: unknown) {
+      setGames(prevGames);
+      setSavedCategoryOrder(prevCategories);
+      setOrderedCategories(prevCategories);
+      setIsEditOpen(true);
       toast.error(err instanceof Error ? err.message : "Erreur lors de la mise à jour.");
     } finally {
       setIsEditing(false);
@@ -867,36 +914,58 @@ export default function AdminGamesPage() {
   };
 
   const handleSaveReorder = async () => {
-    setIsSavingOrder(true);
-    try {
-      const orderedGames: Array<{ id: string; sort_order: number; category: string }> = [];
-      orderedCategories.forEach((cat) => {
-        const catItems = games.filter((g) => (g.category?.trim() || "Jeux") === cat);
-        catItems.forEach((game, idx) => {
-          orderedGames.push({
-            id: game.id,
-            sort_order: idx,
-            category: cat,
-          });
+    const prevSavedCats = savedCategoryOrder;
+    const prevReorderBackup = reorderBackup;
+    const targetCategories = [...orderedCategories];
+
+    const orderedGames: Array<{ id: string; sort_order: number; category: string }> = [];
+    targetCategories.forEach((cat) => {
+      const catItems = games.filter((g) => (g.category?.trim() || "Jeux") === cat);
+      catItems.forEach((game, idx) => {
+        orderedGames.push({
+          id: game.id,
+          sort_order: idx,
+          category: cat,
         });
       });
+    });
 
+    const { games: sortedOptimistic, categories: resolvedOptimisticCats } = sortGamesWithCategories(
+      games,
+      targetCategories
+    );
+
+    // Optimistic UI commit immediately before server persistence completes
+    setGames(sortedOptimistic);
+    setSavedCategoryOrder(resolvedOptimisticCats);
+    setOrderedCategories(resolvedOptimisticCats);
+    setReorderBackup(null);
+    setIsReorderMode(false);
+    setIsSavingOrder(true);
+
+    try {
       const res = await fetch("/api/admin/games/reorder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderedGames, categoryOrder: orderedCategories }),
+        body: JSON.stringify({ orderedGames, categoryOrder: targetCategories }),
       });
 
       const data = await res.json();
       if (res.ok) {
+        invalidateClientCatalogCache();
         toast.success("✅ Organisation des catégories et jeux enregistrée !");
-        setReorderBackup(null);
-        setIsReorderMode(false);
-        await fetchGames();
+        void fetchGames();
       } else {
         throw new Error(data.error);
       }
     } catch (error: unknown) {
+      if (prevReorderBackup) {
+        setGames(prevReorderBackup.games);
+        setOrderedCategories(prevReorderBackup.categories);
+      }
+      setSavedCategoryOrder(prevSavedCats);
+      setReorderBackup(prevReorderBackup);
+      setIsReorderMode(true);
       toast.error(error instanceof Error ? error.message : "Erreur lors de la sauvegarde.");
     } finally {
       setIsSavingOrder(false);

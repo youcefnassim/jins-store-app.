@@ -23,6 +23,13 @@ import {
   resolveOrderedCategories,
   sortGamesWithCategories,
 } from "@/lib/supabase/database";
+import {
+  CACHE_KEYS,
+  CatalogResponse,
+  fetchCatalogClient,
+  seedClientCache,
+} from "@/lib/clientCache";
+import type { StorefrontGame } from "@/lib/supabase/serverCatalog";
 
 interface ShowcasePackage {
   id?: string;
@@ -182,87 +189,109 @@ function computeMinPaidPrice(packages: ShowcasePackage[] | undefined, fallback: 
   return fallback;
 }
 
-export function GamesShowcase() {
+function mapApiGamesToShowcase(
+  apiGames: ApiShowcaseGame[],
+  orderFromApi: string[]
+): { games: GameCardData[]; categories: string[] } {
+  const mapped: GameCardData[] = apiGames.map((g) => {
+    const normalizedKey =
+      g.slug.includes("efootball") || g.slug.includes("e-football") ? "e-football-" : g.slug;
+    const meta = DEFAULT_GAMES_METADATA[normalizedKey] || {};
+    const packages = g.packages || [];
+    const minPrice = computeMinPaidPrice(packages, meta.minPrice || 150);
+
+    let currName = meta.currencyName || "Crédits";
+    if (packages.length > 0) {
+      const parts = packages[0].label.split(" ");
+      if (parts.length > 1) {
+        currName = parts.slice(1).join(" ");
+      }
+    }
+
+    const resolved = resolveGameImageUrl(g.image_url, g.slug);
+    const fallbackImg = meta.image || LOCAL_GAME_IMAGE_FALLBACKS[g.slug] || "";
+
+    return {
+      id: g.id || g.slug,
+      slug: g.slug,
+      name: g.name,
+      emoji: g.emoji ?? meta.emoji ?? null,
+      category: g.category?.trim() || meta.category || "Jeux",
+      currencyName: currName,
+      image: resolved || fallbackImg,
+      minPrice,
+      tag: meta.tag || "tag_catalog",
+      hasPromo: packages.some((p) => p.popular) || Boolean(meta.hasPromo),
+      link: g.slug === "mobile-legends" ? "/recharge?game=mobile-legends" : `/games/${g.slug}`,
+      sortOrder: g.sort_order ?? 0,
+      packages,
+    };
+  });
+
+  const normalizedForSort = mapped.map((item) => ({
+    ...item,
+    sort_order: item.sortOrder ?? 0,
+  }));
+  return sortGamesWithCategories(normalizedForSort, orderFromApi);
+}
+
+interface GamesShowcaseProps {
+  initialGames?: StorefrontGame[];
+  initialCategoryOrder?: string[];
+}
+
+export function GamesShowcase({ initialGames, initialCategoryOrder }: GamesShowcaseProps) {
   const t = useTranslations("GamesShowcase");
   const locale = useLocale();
   const isAr = locale === "ar";
   const { formatPrice } = useCurrencyStore();
 
-  const [games, setGames] = useState<GameCardData[]>(INITIAL_GAMES);
-  const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
+  const hasServerGames = Boolean(initialGames && initialGames.length > 0);
+  const initialMapped = useMemo(() => {
+    if (!hasServerGames || !initialGames) return null;
+    return mapApiGamesToShowcase(initialGames, initialCategoryOrder || []);
+  }, [hasServerGames, initialGames, initialCategoryOrder]);
+
+  const [games, setGames] = useState<GameCardData[]>(() =>
+    initialMapped?.games.length ? initialMapped.games : INITIAL_GAMES
+  );
+  const [categoryOrder, setCategoryOrder] = useState<string[]>(() =>
+    initialMapped?.categories || initialCategoryOrder || []
+  );
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"recommended" | "price_asc" | "price_desc">("recommended");
   const [quickViewGame, setQuickViewGame] = useState<GameCardData | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    async function loadDbGames() {
-      try {
-        const res = await fetch(`/api/games?t=${Date.now()}`, { cache: "no-store" });
-        const data = await res.json();
-        if (!cancelled && Array.isArray(data.games) && data.games.length > 0) {
-          const orderFromApi = Array.isArray(data.categoryOrder)
-            ? (data.categoryOrder as string[])
-            : [];
-          const mapped: GameCardData[] = (data.games as ApiShowcaseGame[]).map((g) => {
-            const normalizedKey = g.slug.includes("efootball") || g.slug.includes("e-football")
-              ? "e-football-"
-              : g.slug;
-            const meta = DEFAULT_GAMES_METADATA[normalizedKey] || {};
-            const packages = g.packages || [];
-            const minPrice = computeMinPaidPrice(packages, meta.minPrice || 150);
-
-            let currName = meta.currencyName || "Crédits";
-            if (packages.length > 0) {
-              const parts = packages[0].label.split(" ");
-              if (parts.length > 1) {
-                currName = parts.slice(1).join(" ");
-              }
-            }
-
-            const resolved = resolveGameImageUrl(g.image_url, g.slug);
-            const fallbackImg = meta.image || LOCAL_GAME_IMAGE_FALLBACKS[g.slug] || "";
-
-            return {
-              id: g.id || g.slug,
-              slug: g.slug,
-              name: g.name,
-              emoji: g.emoji ?? meta.emoji ?? null,
-              category: g.category?.trim() || meta.category || "Jeux",
-              currencyName: currName,
-              image: resolved || fallbackImg,
-              minPrice,
-              tag: meta.tag || "tag_catalog",
-              hasPromo: packages.some((p) => p.popular) || Boolean(meta.hasPromo),
-              link: g.slug === "mobile-legends" ? "/recharge?game=mobile-legends" : `/games/${g.slug}`,
-              sortOrder: g.sort_order ?? 0,
-              packages,
-            };
-          });
-
-          const normalizedForSort = mapped.map((item) => ({
-            ...item,
-            sort_order: item.sortOrder ?? 0,
-          }));
-          const { games: sortedMapped, categories: orderedCats } = sortGamesWithCategories(
-            normalizedForSort,
-            orderFromApi
-          );
-
-          if (sortedMapped.length > 0) {
-            setGames(sortedMapped);
-            setCategoryOrder(orderedCats);
-          }
-        }
-      } catch {
-        // Fallback already initialized
-      }
+    if (hasServerGames && initialGames) {
+      seedClientCache<CatalogResponse>(CACHE_KEYS.catalog, {
+        games: initialGames,
+        categoryOrder: initialCategoryOrder || initialMapped?.categories || [],
+      });
+      return;
     }
-    loadDbGames();
+
+    let cancelled = false;
+    fetchCatalogClient()
+      .then((data) => {
+        if (cancelled || !Array.isArray(data.games) || data.games.length === 0) return;
+        const { games: sortedMapped, categories: orderedCats } = mapApiGamesToShowcase(
+          data.games,
+          data.categoryOrder
+        );
+        if (sortedMapped.length > 0) {
+          setGames(sortedMapped);
+          setCategoryOrder(orderedCats);
+        }
+      })
+      .catch(() => {
+        // Fallback already initialized
+      });
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hasServerGames, initialGames, initialCategoryOrder, initialMapped]);
 
   useEffect(() => {
     if (!quickViewGame) return;
@@ -351,7 +380,7 @@ export function GamesShowcase() {
 
         {/* Categorized Sections with Centered Bold Heading + Solid Accent Rule (tkstoredz.com layout) */}
         <div className="space-y-12 sm:space-y-16">
-          {sections.map((section) => {
+          {sections.map((section, sectionIdx) => {
             const headingLabel = categories.length === 1 && section.category === "Jeux"
               ? t("section_heading")
               : section.category;
@@ -359,27 +388,19 @@ export function GamesShowcase() {
             return (
               <div key={section.category}>
                 <div className="mb-6 sm:mb-8">
-                  <motion.h2
-                    initial={{ opacity: 0, y: 10 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.4 }}
+                  <h2
                     className="text-center text-2xl sm:text-3xl md:text-4xl font-extrabold uppercase tracking-[0.08em] text-[#0097F4] mb-3"
                   >
                     {headingLabel}
-                  </motion.h2>
+                  </h2>
                   <div className="w-full h-[3px] sm:h-[4px] bg-[#0097F4] rounded-full" />
                 </div>
 
                 {/* 4-Column Desktop / 3-Column Tablet / 2-Column Mobile Grid */}
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-6">
                   {section.items.map((game, idx) => (
-                    <motion.article
+                    <article
                       key={game.slug}
-                      initial={{ opacity: 0, y: 14 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.3, delay: idx * 0.04 }}
                       className="group h-full flex flex-col rounded-xl bg-white/95 dark:bg-[#0d1222]/95 backdrop-blur-md border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm hover:shadow-xl hover:border-[#0097F4]/50 transition-all duration-300"
                     >
                       {/* Clean Boxed Poster Artwork Zone */}
@@ -401,6 +422,7 @@ export function GamesShowcase() {
                               slug={game.slug}
                               alt={game.name}
                               emoji={game.emoji}
+                              priority={sectionIdx === 0 && idx < 4}
                               className="max-h-full max-w-full object-contain rounded-lg drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)] group-hover:scale-105 transition-transform duration-300 ease-out"
                             />
                           </div>
@@ -501,7 +523,7 @@ export function GamesShowcase() {
                           </Link>
                         </div>
                       </div>
-                    </motion.article>
+                    </article>
                   ))}
                 </div>
               </div>
@@ -510,13 +532,7 @@ export function GamesShowcase() {
         </div>
 
         {/* Bottom CTA to Full Catalog */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className="mt-8 sm:mt-12 text-center"
-        >
+        <div className="mt-8 sm:mt-12 text-center">
           <Button
             asChild
             variant="outline"
@@ -529,7 +545,7 @@ export function GamesShowcase() {
               <ArrowRight className="w-3.5 h-3.5 text-[#0097F4] rtl:rotate-180" />
             </Link>
           </Button>
-        </motion.div>
+        </div>
       </div>
 
       {/* Quick View Packages Modal */}

@@ -2,30 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   getRequestUser,
   getSupabaseAdmin,
-  getSupabaseAnon,
-  mapReview,
 } from '@/lib/supabase/server';
+import { getCachedApprovedReviews } from '@/lib/supabase/serverCatalog';
 import { checkRateLimit } from '@/lib/rateLimit';
 
-export const revalidate = 60; // Cache approved reviews for 60 seconds
+export const dynamic = 'force-dynamic';
+
+const EDGE_PUBLIC_HEADERS = {
+  'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+};
 
 export async function GET() {
   try {
-    const supabase = getSupabaseAnon();
-    const { data: reviews, error } = await supabase
-      .from('reviews')
-      .select('*')
-      .eq('approved', true)
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Error fetching reviews:', error);
-      return NextResponse.json({ reviews: [] });
-    }
-
-    return NextResponse.json({
-      reviews: (reviews || []).map((r) => mapReview(r)),
-    });
+    const reviews = await getCachedApprovedReviews();
+    return NextResponse.json({ reviews }, { headers: EDGE_PUBLIC_HEADERS });
   } catch (err: unknown) {
     console.error('Unexpected reviews GET error:', err);
     return NextResponse.json({ reviews: [] });

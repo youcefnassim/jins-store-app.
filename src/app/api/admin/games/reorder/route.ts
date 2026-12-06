@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
+import { CACHE_TAGS } from '@/lib/supabase/serverCatalog';
 import { saveSiteSetting } from '@/lib/settingsStore';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getClientIp } from '@/lib/rateLimit';
@@ -69,6 +70,8 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.catalog, 'max');
+    revalidateTag(CACHE_TAGS.settings, 'max');
     revalidatePath('/api/games');
     revalidatePath('/fr');
     revalidatePath('/en');

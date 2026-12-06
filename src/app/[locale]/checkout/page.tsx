@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { ArrowLeft, ShoppingBag } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
 
 export default function CheckoutPage() {
   const t = useTranslations("Checkout");
@@ -29,20 +30,25 @@ export default function CheckoutPage() {
   const [promoCode, setPromoCode] = useState<string>("");
   const [promoDiscount, setPromoDiscount] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [flexyFeePercent, setFlexyFeePercent] = useState<number>(
-    DEFAULT_PAYMENT_SETTINGS.flexy.feePercent
-  );
+  const [flexyFeePercent, setFlexyFeePercent] = useState<number>(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    return cached?.settings?.flexy?.feePercent ?? DEFAULT_PAYMENT_SETTINGS.flexy.feePercent;
+  });
 
   useEffect(() => {
-    fetch("/api/settings/payments")
-      .then((res) => res.json())
+    let cancelled = false;
+    fetchPaymentSettingsClient()
       .then((data) => {
+        if (cancelled) return;
         const s = data.settings || data;
         if (typeof s.flexy?.feePercent === "number") {
           setFlexyFeePercent(s.flexy.feePercent);
         }
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const baseTotal = getTotalPrice();

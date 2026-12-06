@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, MessageCircle, Send, Share2 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
 import { siteConfig } from "@/config/site";
 
 interface SocialItem {
@@ -62,12 +63,14 @@ function extractHandle(url: string, fallback: string): string {
 
 export function SocialMediaBanner() {
   const t = useTranslations("SocialBanner");
-  const [whatsappPhone, setWhatsappPhone] = useState(siteConfig.supportWhatsApp);
+  const [whatsappPhone, setWhatsappPhone] = useState(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    return cached?.settings?.whatsapp?.trim() || siteConfig.supportWhatsApp;
+  });
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/settings/payments")
-      .then((res) => res.json())
+    fetchPaymentSettingsClient()
       .then((data) => {
         if (!cancelled && typeof data?.settings?.whatsapp === "string" && data.settings.whatsapp.trim()) {
           setWhatsappPhone(data.settings.whatsapp.trim());

@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminJson, guardAdminRequest } from '@/lib/supabase/server';
+import { CACHE_TAGS } from '@/lib/supabase/serverCatalog';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getSiteSetting, saveSiteSetting } from '@/lib/settingsStore';
 import { getClientIp } from '@/lib/rateLimit';
@@ -65,6 +67,8 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.settings, 'max');
+    revalidatePath('/api/marquee');
     return adminJson({ success: true, items: sanitizedItems });
   } catch (err: unknown) {
     console.error('Admin marquee error:', err);

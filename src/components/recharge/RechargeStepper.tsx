@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/supabase/AuthContext";
 import { Button } from "@/components/ui/button";
 import { useLocale, useTranslations } from "next-intl";
+import { fetchCatalogClient } from "@/lib/clientCache";
 
 export type OrderData = {
   playerId: string;
@@ -46,18 +47,19 @@ export function RechargeStepper() {
   const [gameEmoji, setGameEmoji] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    // Fetch game metadata from DB based on slug
-    fetch(`/api/games?slug=${encodeURIComponent(gameSlug)}`)
-      .then(r => r.json())
+    let cancelled = false;
+    fetchCatalogClient()
       .then(data => {
+        if (cancelled) return;
         const game = Array.isArray(data.games)
-          ? data.games.find((g: { slug: string; name: string; image_url?: string; emoji?: string }) => g.slug === gameSlug)
+          ? data.games.find((g) => g.slug === gameSlug)
           : null;
         if (game?.name) setGameName(game.name);
         if (game?.image_url) setGameImageUrl(game.image_url);
         if (game?.emoji) setGameEmoji(game.emoji);
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [gameSlug]);
 
   const [currentStep, setCurrentStep] = useState(1);

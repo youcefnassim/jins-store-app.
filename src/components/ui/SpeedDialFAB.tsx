@@ -4,12 +4,24 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, ArrowUp, X, Headphones } from "lucide-react";
 import { usePathname } from "@/i18n/routing";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
+
+function formatWaLink(phone?: string | null): string | null {
+  if (!phone) return null;
+  const cleanPhone = String(phone).replace(/\D/g, "");
+  if (!cleanPhone) return null;
+  const msg = encodeURIComponent("Bonjour, j'ai besoin d'aide concernant une recharge.");
+  return `https://wa.me/${cleanPhone}?text=${msg}`;
+}
 
 export function SpeedDialFAB() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const [whatsappUrl, setWhatsappUrl] = useState<string>("https://wa.me/213555000000");
+  const [whatsappUrl, setWhatsappUrl] = useState<string>(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    return formatWaLink(cached?.settings?.whatsapp || cached?.whatsapp) || "https://wa.me/213555000000";
+  });
 
   // Completely hide the FAB on checkout, recharge, and game purchase pages to prevent overlapping payment forms
   const isOrderOrFormPage = Boolean(
@@ -18,17 +30,17 @@ export function SpeedDialFAB() {
 
   useEffect(() => {
     if (isOrderOrFormPage) return;
-    fetch("/api/settings/payments")
-      .then((r) => r.json())
+    let cancelled = false;
+    fetchPaymentSettingsClient()
       .then((d) => {
-        const phone = d?.settings?.whatsapp || d?.whatsapp;
-        if (phone) {
-          const cleanPhone = String(phone).replace(/\D/g, "");
-          const msg = encodeURIComponent("Bonjour, j'ai besoin d'aide concernant une recharge.");
-          setWhatsappUrl(`https://wa.me/${cleanPhone}?text=${msg}`);
-        }
+        if (cancelled) return;
+        const url = formatWaLink(d?.settings?.whatsapp || d?.whatsapp);
+        if (url) setWhatsappUrl(url);
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [isOrderOrFormPage]);
 
   useEffect(() => {

@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminJson, guardAdminRequest } from '@/lib/supabase/server';
+import { CACHE_TAGS } from '@/lib/supabase/serverCatalog';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { DEFAULT_PAYMENT_SETTINGS, PaymentAccountsSettings } from '@/lib/payment-settings';
 import { getSiteSetting, getSiteSettingWithStatus, saveSiteSetting } from '@/lib/settingsStore';
@@ -133,6 +135,8 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.settings, 'max');
+    revalidatePath('/api/settings/payments');
     return adminJson({ success: true, settings: settingsPayload });
   } catch (err: unknown) {
     console.error('Admin save payment settings error:', err);

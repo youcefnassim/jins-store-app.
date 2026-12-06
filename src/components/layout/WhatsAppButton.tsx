@@ -3,18 +3,27 @@
 import { MessageCircle } from "lucide-react";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
 
 export function WhatsAppButton() {
-  const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    const phone = cached?.settings?.whatsapp || cached?.whatsapp;
+    return phone ? String(phone).replace(/\D/g, "") : null;
+  });
 
   useEffect(() => {
-    fetch("/api/settings/payments")
-      .then((r) => r.json())
+    let cancelled = false;
+    fetchPaymentSettingsClient()
       .then((d) => {
+        if (cancelled) return;
         const phone = d?.settings?.whatsapp || d?.whatsapp;
         if (phone) setPhoneNumber(String(phone).replace(/\D/g, ""));
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (!phoneNumber) return null;

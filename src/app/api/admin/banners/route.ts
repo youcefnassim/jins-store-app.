@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminJson, getSupabaseAdmin, guardAdminRequest } from '@/lib/supabase/server';
+import { CACHE_TAGS } from '@/lib/supabase/serverCatalog';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { getClientIp } from '@/lib/rateLimit';
 import {
@@ -81,6 +83,11 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.banners, 'max');
+    revalidatePath('/api/banners');
+    revalidatePath('/fr');
+    revalidatePath('/en');
+    revalidatePath('/ar');
     return adminJson({ banner: data });
   } catch (err: unknown) {
     console.error('Unexpected banner POST error:', err);
@@ -135,6 +142,11 @@ export async function PUT(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.banners, 'max');
+    revalidatePath('/api/banners');
+    revalidatePath('/fr');
+    revalidatePath('/en');
+    revalidatePath('/ar');
     return adminJson({ banner: data });
   } catch (err: unknown) {
     console.error('Unexpected banner PUT error:', err);
@@ -170,6 +182,11 @@ export async function DELETE(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.banners, 'max');
+    revalidatePath('/api/banners');
+    revalidatePath('/fr');
+    revalidatePath('/en');
+    revalidatePath('/ar');
     return adminJson({ success: true });
   } catch (err: unknown) {
     console.error('Unexpected banner DELETE error:', err);

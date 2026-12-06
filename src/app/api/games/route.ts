@@ -1,13 +1,32 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAnon } from '@/lib/supabase/server';
 import { getSiteSetting } from '@/lib/settingsStore';
 import { resolveGameImageUrl, sortGamesWithCategories } from '@/lib/supabase/database';
+import { getCachedStorefrontCatalog } from '@/lib/supabase/serverCatalog';
 
 export const dynamic = 'force-dynamic';
 
+const EDGE_PUBLIC_HEADERS = {
+  'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300',
+};
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
+
 // GET all games and their packages ordered by saved category order + sort_order
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const bypassCache = new URL(request.url).searchParams.has('t');
+
+    if (!bypassCache) {
+      const { games, categoryOrder } = await getCachedStorefrontCatalog();
+      return NextResponse.json(
+        { games, categoryOrder },
+        { headers: EDGE_PUBLIC_HEADERS }
+      );
+    }
+
     const supabase = getSupabaseAnon();
     const [{ data: games, error: gamesError }, savedCategoryOrder] = await Promise.all([
       supabase.from('games').select('*, packages:game_packages(*)'),
@@ -16,7 +35,10 @@ export async function GET() {
 
     if (gamesError) {
       console.error('Games fetch error:', gamesError);
-      return NextResponse.json({ error: 'Impossible de charger les jeux' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Impossible de charger les jeux' },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
     }
 
     const mapped = (games || []).map((game) => ({
@@ -34,7 +56,10 @@ export async function GET() {
       savedCategoryOrder
     );
 
-    return NextResponse.json({ games: formattedGames, categoryOrder });
+    return NextResponse.json(
+      { games: formattedGames, categoryOrder },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: unknown) {
     console.error('Unexpected games API error:', err);
     return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });

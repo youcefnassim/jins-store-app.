@@ -12,6 +12,7 @@ import {
   DEFAULT_PAYMENT_SETTINGS,
   isFlexyMethod,
 } from "@/lib/payment-settings";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
 
 interface OrderSummaryProps {
   data: OrderData & { promoCode?: string; promoDiscount?: number };
@@ -24,20 +25,25 @@ export function OrderSummary({ data, gameName }: OrderSummaryProps) {
   const locale = useLocale();
   const isAr = locale === "ar";
   const { formatPrice, currentCurrency } = useCurrencyStore();
-  const [flexyFeePercent, setFlexyFeePercent] = useState<number>(
-    DEFAULT_PAYMENT_SETTINGS.flexy.feePercent
-  );
+  const [flexyFeePercent, setFlexyFeePercent] = useState<number>(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    return cached?.settings?.flexy?.feePercent ?? cached?.flexy?.feePercent ?? DEFAULT_PAYMENT_SETTINGS.flexy.feePercent;
+  });
 
   useEffect(() => {
-    fetch("/api/settings/payments")
-      .then((res) => res.json())
+    let cancelled = false;
+    fetchPaymentSettingsClient()
       .then((d) => {
+        if (cancelled) return;
         const fee = d?.settings?.flexy?.feePercent ?? d?.flexy?.feePercent;
         if (typeof fee === "number") {
           setFlexyFeePercent(fee);
         }
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const quantity = data.quantity || 1;

@@ -37,6 +37,8 @@ export function GameEmoji({
         src={emoji.trim()}
         alt={alt}
         referrerPolicy="no-referrer"
+        loading="lazy"
+        decoding="async"
         onError={() => setImgFailed(true)}
         className={imgClassName}
       />
@@ -56,13 +58,21 @@ interface GameImageProps {
   alt: string;
   emoji?: string | null;
   className?: string;
+  priority?: boolean;
 }
 
 /**
  * Renders a game cover artwork with no-referrer hotlink safety
  * and automatic fallback to local assets or styled icon if an external host fails.
  */
-export function GameImage({ src, slug, alt, emoji, className = "" }: GameImageProps) {
+export function GameImage({
+  src,
+  slug,
+  alt,
+  emoji,
+  className = "",
+  priority = false,
+}: GameImageProps) {
   const initialSrc = resolveGameImageUrl(src, slug);
   const localFallback = LOCAL_GAME_IMAGE_FALLBACKS[slug];
   const [failedPrimary, setFailedPrimary] = useState(false);
@@ -90,6 +100,9 @@ export function GameImage({ src, slug, alt, emoji, className = "" }: GameImagePr
       src={activeSrc}
       alt={alt}
       referrerPolicy="no-referrer"
+      loading={priority ? "eager" : "lazy"}
+      decoding="async"
+      fetchPriority={priority ? "high" : "auto"}
       onError={() => {
         if (!failedPrimary && localFallback && activeSrc !== localFallback) {
           setFailedPrimary(true);

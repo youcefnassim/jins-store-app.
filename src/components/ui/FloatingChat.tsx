@@ -4,11 +4,15 @@ import { MessageCircle, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { siteConfig } from "@/config/site";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
 
 export function FloatingChat() {
   const [isOpen, setIsOpen] = useState(false);
   const [showTooltip, setShowTooltip] = useState(true);
-  const [whatsappPhone, setWhatsappPhone] = useState(siteConfig.supportWhatsApp);
+  const [whatsappPhone, setWhatsappPhone] = useState(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    return cached?.settings?.whatsapp || siteConfig.supportWhatsApp;
+  });
 
   // Auto-hide tooltip after a few seconds
   useEffect(() => {
@@ -18,14 +22,17 @@ export function FloatingChat() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Fetch live WhatsApp number from Supabase site_settings
+  // Fetch live WhatsApp number from cached shared settings
   useEffect(() => {
-    fetch("/api/settings/payments")
-      .then((r) => r.json())
+    let cancelled = false;
+    fetchPaymentSettingsClient()
       .then((data) => {
-        if (data.settings?.whatsapp) setWhatsappPhone(data.settings.whatsapp);
+        if (!cancelled && data.settings?.whatsapp) setWhatsappPhone(data.settings.whatsapp);
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (

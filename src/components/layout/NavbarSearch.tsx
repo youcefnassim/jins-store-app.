@@ -6,9 +6,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link, useRouter } from "@/i18n/routing";
 import { useLocale, useTranslations } from "next-intl";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
+import { CACHE_KEYS, CatalogResponse, fetchCatalogClient, getCachedSync } from "@/lib/clientCache";
 
 interface GamePackage {
-  id: string;
+  id?: string;
   price: number;
 }
 
@@ -37,21 +38,29 @@ export function NavbarSearch() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [games, setGames] = useState<GameItem[]>([]);
+  const [games, setGames] = useState<GameItem[]>(() => {
+    const cached = getCachedSync<CatalogResponse>(CACHE_KEYS.catalog);
+    return (cached?.games as GameItem[]) || [];
+  });
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [hasFetched, setHasFetched] = useState(false);
+  const [hasFetched, setHasFetched] = useState(() => Boolean(getCachedSync<CatalogResponse>(CACHE_KEYS.catalog)?.games?.length));
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch games on demand
+  // Fetch games on demand (deduped with Home/Catalog cache)
   const fetchGames = async () => {
+    const cached = getCachedSync<CatalogResponse>(CACHE_KEYS.catalog);
+    if (cached?.games?.length) {
+      setGames(cached.games as GameItem[]);
+      setHasFetched(true);
+      return;
+    }
     if (hasFetched) return;
     try {
-      const res = await fetch("/api/games");
-      const data = await res.json();
+      const data = await fetchCatalogClient();
       if (data?.games) {
-        setGames(data.games);
+        setGames(data.games as GameItem[]);
         setHasFetched(true);
       }
     } catch {

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { calculateFlexyTotal, DEFAULT_PAYMENT_SETTINGS } from "@/lib/payment-settings";
+import { CACHE_KEYS, fetchPaymentSettingsClient, invalidateClientCacheKey } from "@/lib/clientCache";
 
 const QUICK_PRESETS = [190, 350, 500, 700, 1000, 1500, 2000, 3000, 5000];
 
@@ -18,8 +19,7 @@ export function FlexyCalculator() {
   const [isSavingPhone, setIsSavingPhone] = useState(false);
 
   useEffect(() => {
-    fetch('/api/settings/payments')
-      .then(res => res.json())
+    fetchPaymentSettingsClient({ force: true })
       .then(data => {
         const s = data?.settings || data;
         if (s?.flexy?.phone) setFlexyPhone(s.flexy.phone);
@@ -42,6 +42,7 @@ export function FlexyCalculator() {
       });
       const data = await res.json();
       if (res.ok) {
+        invalidateClientCacheKey(CACHE_KEYS.payments);
         toast.success(`Numéro Flexy (${flexyPhone.trim()}) enregistré et actif sur le site !`);
       } else {
         toast.error(data.error || "Erreur lors de la mise à jour");

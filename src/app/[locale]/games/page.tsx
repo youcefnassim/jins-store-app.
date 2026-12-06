@@ -9,6 +9,7 @@ import Tilt from "react-parallax-tilt";
 import { useTranslations } from "next-intl";
 import { GameEmoji, GameImage } from "@/components/ui/GameImage";
 import { resolveOrderedCategories, sortGamesWithCategories } from "@/lib/supabase/database";
+import { CACHE_KEYS, CatalogResponse, fetchCatalogClient, getCachedSync } from "@/lib/clientCache";
 
 interface Game {
   id: string; // We'll use slug for the link
@@ -22,70 +23,87 @@ interface Game {
   minPrice: number;
 }
 
+type ApiGameItem = {
+  slug: string;
+  name: string;
+  image_url: string | null;
+  emoji?: string | null;
+  category?: string;
+  sort_order?: number;
+  packages?: Array<{ label: string; price: number }>;
+};
+
+function mapCatalogToGamesPage(
+  apiGames: ApiGameItem[],
+  orderFromApi: string[]
+): { games: Game[]; categories: string[] } {
+  const formattedGames: Game[] = apiGames.map((g) => {
+    let currencyName = "Credits";
+    if (g.packages && g.packages.length > 0) {
+      const labelParts = g.packages[0].label.split(" ");
+      if (labelParts.length > 1) {
+        currencyName = labelParts.slice(1).join(" ");
+      }
+    }
+    const paidPrices = (g.packages || []).map((p) => p.price).filter((p) => p > 0);
+    const minPrice = paidPrices.length > 0 ? Math.min(...paidPrices) : 0;
+
+    return {
+      id: g.slug,
+      name: g.name,
+      currencyName,
+      isAvailable: Boolean(g.packages && g.packages.length > 0),
+      image_url: g.image_url,
+      emoji: g.emoji ?? null,
+      category: g.category?.trim() || "Jeux",
+      sortOrder: g.sort_order ?? 0,
+      minPrice,
+    };
+  });
+
+  return sortGamesWithCategories(
+    formattedGames.map((g) => ({ ...g, sort_order: g.sortOrder })),
+    orderFromApi
+  );
+}
+
 export default function GamesPage() {
   const t = useTranslations("Games");
   const tShowcase = useTranslations("GamesShowcase");
   const [searchQuery, setSearchQuery] = useState("");
-  const [allGames, setAllGames] = useState<Game[]>([]);
-  const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
+  const initialCached = useMemo(() => {
+    const cached = getCachedSync<CatalogResponse>(CACHE_KEYS.catalog);
+    if (!cached?.games?.length) return null;
+    return mapCatalogToGamesPage(cached.games, cached.categoryOrder);
+  }, []);
+  const [allGames, setAllGames] = useState<Game[]>(() => initialCached?.games || []);
+  const [categoryOrder, setCategoryOrder] = useState<string[]>(() => initialCached?.categories || []);
   const [sortBy, setSortBy] = useState<"recommended" | "price_asc" | "price_desc">("recommended");
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !initialCached);
 
   useEffect(() => {
-    async function fetchGames() {
-      try {
-        const res = await fetch(`/api/games?t=${Date.now()}`, { cache: "no-store" });
-        const data = await res.json();
-        if (Array.isArray(data.games)) {
-          const orderFromApi = Array.isArray(data.categoryOrder) ? (data.categoryOrder as string[]) : [];
-          type ApiGameItem = {
-            slug: string;
-            name: string;
-            image_url: string | null;
-            emoji: string | null;
-            category?: string;
-            sort_order?: number;
-            packages?: Array<{ label: string; price: number }>;
-          };
-          const formattedGames: Game[] = (data.games as ApiGameItem[]).map((g) => {
-            let currencyName = "Credits";
-            if (g.packages && g.packages.length > 0) {
-              const labelParts = g.packages[0].label.split(' ');
-              if (labelParts.length > 1) {
-                currencyName = labelParts.slice(1).join(' ');
-              }
-            }
-            const paidPrices = (g.packages || []).map((p) => p.price).filter((p) => p > 0);
-            const minPrice = paidPrices.length > 0 ? Math.min(...paidPrices) : 0;
-
-            return {
-              id: g.slug,
-              name: g.name,
-              currencyName,
-              isAvailable: Boolean(g.packages && g.packages.length > 0),
-              image_url: g.image_url,
-              emoji: g.emoji,
-              category: g.category?.trim() || 'Jeux',
-              sortOrder: g.sort_order ?? 0,
-              minPrice,
-            };
-          });
-
-          const { games: sorted, categories } = sortGamesWithCategories(
-            formattedGames.map((g) => ({ ...g, sort_order: g.sortOrder })),
-            orderFromApi
+    let cancelled = false;
+    fetchCatalogClient()
+      .then((data) => {
+        if (!cancelled && Array.isArray(data.games)) {
+          const { games: sorted, categories } = mapCatalogToGamesPage(
+            data.games,
+            data.categoryOrder || []
           );
           setAllGames(sorted);
           setCategoryOrder(categories);
         }
-      } catch (error) {
+      })
+      .catch((error) => {
         console.error("Failed to fetch games", error);
-      } finally {
-        setIsLoading(false);
-      }
-    }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
 
-    fetchGames();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const [activeCategory, setActiveCategory] = useState<string>("all");

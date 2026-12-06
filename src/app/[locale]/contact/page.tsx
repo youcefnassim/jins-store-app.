@@ -9,20 +9,27 @@ import { Label } from "@/components/ui/label";
 import { MessageCircle, Mail, MapPin, Send, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
 
 export default function ContactPage() {
   const t = useTranslations("Contact");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [whatsappPhone, setWhatsappPhone] = useState(siteConfig.supportWhatsApp);
+  const [whatsappPhone, setWhatsappPhone] = useState(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    return cached?.settings?.whatsapp || siteConfig.supportWhatsApp;
+  });
 
   useEffect(() => {
-    fetch("/api/settings/payments")
-      .then((r) => r.json())
+    let cancelled = false;
+    fetchPaymentSettingsClient()
       .then((data) => {
-        if (data.settings?.whatsapp) setWhatsappPhone(data.settings.whatsapp);
+        if (!cancelled && data.settings?.whatsapp) setWhatsappPhone(data.settings.whatsapp);
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSubmit = (e: React.FormEvent) => {

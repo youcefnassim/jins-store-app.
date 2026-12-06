@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminJson, guardAdminRequest } from '@/lib/supabase/server';
+import { CACHE_TAGS } from '@/lib/supabase/serverCatalog';
 import { logAdminAction } from '@/lib/supabase/audit';
 import { saveSiteSetting } from '@/lib/settingsStore';
 import { getClientIp } from '@/lib/rateLimit';
@@ -41,6 +43,8 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
+    revalidateTag(CACHE_TAGS.settings, 'max');
+    revalidatePath('/api/settings/currency');
     return adminJson({ success: true, rates });
   } catch (err: unknown) {
     console.error('Admin currency rates error:', err);

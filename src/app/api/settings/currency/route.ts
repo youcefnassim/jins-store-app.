@@ -1,29 +1,19 @@
 import { NextResponse } from 'next/server';
-import { getSiteSetting } from '@/lib/settingsStore';
+import { getCachedCurrencyRates } from '@/lib/supabase/serverCatalog';
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+
+const EDGE_PUBLIC_HEADERS = {
+  'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+};
 
 export async function GET() {
   try {
-    const val = await getSiteSetting<{ USD?: number; EUR?: number } | null>('currency_rates', null);
-    if (val) {
-      return NextResponse.json({
-        rates: {
-          DZD: 1,
-          USD: Number(val.USD) || 242,
-          EUR: Number(val.EUR) || 275,
-        }
-      });
-    }
-
-    return NextResponse.json({
-      rates: { DZD: 1, USD: 242, EUR: 275 }
-    });
+    const rates = await getCachedCurrencyRates();
+    return NextResponse.json({ rates }, { headers: EDGE_PUBLIC_HEADERS });
   } catch {
     return NextResponse.json({
-      rates: { DZD: 1, USD: 242, EUR: 275 }
+      rates: { DZD: 1, USD: 242, EUR: 275 },
     });
   }
 }
-

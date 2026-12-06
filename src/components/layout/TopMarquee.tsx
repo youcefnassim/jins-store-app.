@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, Flame, ShieldCheck } from "lucide-react";
+import { CACHE_KEYS, fetchMarqueeClient, getCachedSync } from "@/lib/clientCache";
 
 interface MarqueeItem {
   id: string;
@@ -16,17 +17,24 @@ const defaultItems: MarqueeItem[] = [
 ];
 
 export function TopMarquee() {
-  const [items, setItems] = useState<MarqueeItem[]>(defaultItems);
+  const [items, setItems] = useState<MarqueeItem[]>(() => {
+    const cached = getCachedSync<MarqueeItem[]>(CACHE_KEYS.marquee);
+    return cached && cached.length > 0 ? cached : defaultItems;
+  });
 
   useEffect(() => {
-    fetch('/api/marquee')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.items && Array.isArray(data.items) && data.items.length > 0) {
-          setItems(data.items);
+    let cancelled = false;
+    fetchMarqueeClient()
+      .then((list) => {
+        if (!cancelled && Array.isArray(list) && list.length > 0) {
+          setItems(list);
         }
       })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const getIcon = (type: string) => {

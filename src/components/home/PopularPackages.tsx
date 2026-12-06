@@ -12,6 +12,7 @@ import { useCartStore } from "@/store/useCartStore";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 import { toast } from "sonner";
 import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
+import { fetchCatalogClient } from "@/lib/clientCache";
 
 export function PopularPackages() {
   const t = useTranslations("PopularPackages");
@@ -23,12 +24,12 @@ export function PopularPackages() {
   const [isPaused, setIsPaused] = useState(false);
   const { addItem } = useCartStore();
 
-  // Load database MLBB packages
+  // Load database MLBB packages (deduped via clientCache)
   useEffect(() => {
-    fetch('/api/games')
-      .then(res => res.json())
+    let cancelled = false;
+    fetchCatalogClient()
       .then(data => {
-        if (Array.isArray(data.games)) {
+        if (!cancelled && Array.isArray(data.games)) {
           type ApiGameWithPkgs = {
             slug: string;
             packages?: Array<{ id?: string; label: string; price: number; popular?: boolean }>;
@@ -49,6 +50,7 @@ export function PopularPackages() {
         }
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   // Scroll left or right helper

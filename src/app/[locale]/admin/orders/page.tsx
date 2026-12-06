@@ -45,8 +45,8 @@ export default function AdminOrdersPage() {
   const [executingTopup, setExecutingTopup] = useState(false);
   const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(null);
 
-  const fetchOrders = async () => {
-    setLoading(true);
+  const fetchOrders = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch('/api/admin/orders');
       const data = await res.json();
@@ -54,7 +54,7 @@ export default function AdminOrdersPage() {
     } catch {
       toast.error("Erreur lors de la récupération des commandes");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -96,6 +96,17 @@ export default function AdminOrdersPage() {
 
   const handleAction = async (order: Order, action: "approve" | "reject") => {
     if (!confirm(`Confirmer : ${action === "approve" ? "Approuver" : "Rejeter"} cette commande ?`)) return;
+
+    const nextStatus: Order["status"] = action === "approve" ? "completed" : "rejected";
+    const prevOrders = orders;
+    const prevSelected = selected;
+
+    // Optimistic UI update + immediate modal dismissal
+    setOrders((prev) =>
+      prev.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o))
+    );
+    setSelected(null);
+
     try {
       const res = await fetch('/api/admin/orders', {
         method: 'POST',
@@ -105,12 +116,15 @@ export default function AdminOrdersPage() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         toast.success(action === "approve" ? "✅ Commande approuvée !" : "❌ Commande rejetée");
-        setSelected(null);
-        fetchOrders();
+        void fetchOrders(true);
       } else {
+        setOrders(prevOrders);
+        setSelected(prevSelected);
         toast.error(data.error || "Erreur lors de l'action");
       }
     } catch {
+      setOrders(prevOrders);
+      setSelected(prevSelected);
       toast.error("Erreur réseau");
     }
   };
@@ -130,10 +144,13 @@ export default function AdminOrdersPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === order.id ? { ...o, status: "completed" } : o))
+        );
         toast.success(`🎉 Recharge réussie ! Réf: ${data.topup?.transactionId || 'OK'}`);
         setSelected(null);
-        fetchOrders();
-        fetchProviderStatus();
+        void fetchOrders(true);
+        void fetchProviderStatus();
       } else {
         toast.error(data.error || "Échec de la recharge automatique");
       }

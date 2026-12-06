@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
+import { CACHE_KEYS, fetchBannersClient, seedClientCache } from "@/lib/clientCache";
+import type { StorefrontBanner } from "@/lib/supabase/serverCatalog";
 
 interface BannerItem {
   id: string;
@@ -35,24 +37,32 @@ const DEFAULT_BANNERS: BannerItem[] = [
   },
 ];
 
-export function HeroCarousel() {
+export function HeroCarousel({ initialBanners }: { initialBanners?: StorefrontBanner[] }) {
+  const hasServerBanners = Boolean(initialBanners && initialBanners.length > 0);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [activeBanners, setActiveBanners] = useState<BannerItem[]>(DEFAULT_BANNERS);
+  const [activeBanners, setActiveBanners] = useState<BannerItem[]>(() =>
+    hasServerBanners ? (initialBanners as BannerItem[]) : DEFAULT_BANNERS
+  );
 
   useEffect(() => {
-    const fetchBanners = async () => {
-      try {
-        const res = await fetch('/api/banners');
-        const data = await res.json();
-        if (Array.isArray(data.banners) && data.banners.length > 0) {
-          setActiveBanners(data.banners);
+    if (hasServerBanners && initialBanners) {
+      seedClientCache(CACHE_KEYS.banners, initialBanners);
+      return;
+    }
+
+    let cancelled = false;
+    fetchBannersClient()
+      .then((banners) => {
+        if (!cancelled && banners.length > 0) {
+          setActiveBanners(banners);
         }
-      } catch {
-        // Fallback already in place
-      }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
     };
-    fetchBanners();
-  }, []);
+  }, [hasServerBanners, initialBanners]);
 
   const currentBanners = activeBanners;
 
@@ -137,6 +147,9 @@ export function HeroCarousel() {
               <img 
                 src={banner.image || banner.image_url || "/images/games/mlbb.jpg"} 
                 alt={banner.title || "Jin's Store"}
+                loading={idx === 0 || isVisible ? "eager" : "lazy"}
+                decoding="async"
+                fetchPriority={idx === 0 ? "high" : "auto"}
                 className="w-full h-full object-cover md:object-fill rounded-2xl md:rounded-3xl"
               />
               

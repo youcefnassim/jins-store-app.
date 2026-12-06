@@ -20,6 +20,7 @@ import {
 } from "@/lib/payment-settings";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 import { toast } from "sonner";
+import { CACHE_KEYS, PublicPaymentsResponse, fetchPaymentSettingsClient, getCachedSync } from "@/lib/clientCache";
 
 interface PaymentSelectorProps {
   selectedPayment?: PaymentMethod;
@@ -139,16 +140,18 @@ export function PaymentSelector({
   const [promoLoading, setPromoLoading] = useState(false);
   const [promoError, setPromoError] = useState("");
   const [promoSuccess, setPromoSuccess] = useState(!!promoCode);
-  const [paySettings, setPaySettings] = useState<PaymentAccountsSettings>(DEFAULT_PAYMENT_SETTINGS);
+  const [paySettings, setPaySettings] = useState<PaymentAccountsSettings>(() => {
+    const cached = getCachedSync<PublicPaymentsResponse>(CACHE_KEYS.payments);
+    return cached?.settings ? { ...DEFAULT_PAYMENT_SETTINGS, ...cached.settings } : DEFAULT_PAYMENT_SETTINGS;
+  });
 
   useEffect(() => {
     let isMounted = true;
 
-    fetch("/api/settings/payments")
-      .then((res) => res.json())
+    fetchPaymentSettingsClient()
       .then((data) => {
         if (isMounted && data.settings) {
-          setPaySettings(data.settings);
+          setPaySettings({ ...DEFAULT_PAYMENT_SETTINGS, ...data.settings });
         }
       })
       .catch(() => {});
