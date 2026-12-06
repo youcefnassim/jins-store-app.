@@ -7,7 +7,6 @@ import { useTranslations, useLocale } from "next-intl";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 import {
   ArrowRight,
-  ArrowUpDown,
   Eye,
   Gamepad2,
   Star,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GameEmoji, GameImage, isEmojiImageUrl } from "@/components/ui/GameImage";
+import { SortDropdown } from "@/components/ui/SortDropdown";
 import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
 import {
   LOCAL_GAME_IMAGE_FALLBACKS,
@@ -326,10 +326,10 @@ export function GamesShowcase({ initialGames, initialCategoryOrder }: GamesShowc
   }, [categories, games, selectedCategory, sortBy]);
 
   return (
-    <section id="offers" className="py-10 sm:py-14 md:py-16 relative overflow-hidden">
+    <section id="offers" className="py-10 sm:py-14 md:py-16 relative overflow-x-clip">
       <div className="container mx-auto px-3 sm:px-6 max-w-7xl relative z-10">
         {/* Top Quick Category Bar & Visitor Sort Control */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-8 sm:mb-10">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-8 sm:mb-10 relative z-30">
           {categories.length > 1 ? (
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-2.5">
               <button
@@ -360,22 +360,16 @@ export function GamesShowcase({ initialGames, initialCategoryOrder }: GamesShowc
             <div />
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#0097F4]" />
-              {t("sort_label")}
-            </span>
-            <select
-              aria-label={t("sort_label")}
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as "recommended" | "price_asc" | "price_desc")}
-              className="h-9 rounded-md bg-white/90 dark:bg-[#0d1222] border border-slate-200 dark:border-white/15 px-3 text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:border-[#0097F4] cursor-pointer"
-            >
-              <option value="recommended">{t("sort_recommended")}</option>
-              <option value="price_asc">{t("sort_price_asc")}</option>
-              <option value="price_desc">{t("sort_price_desc")}</option>
-            </select>
-          </div>
+          <SortDropdown
+            label={t("sort_label")}
+            value={sortBy}
+            onChange={setSortBy}
+            options={{
+              recommended: t("sort_recommended"),
+              price_asc: t("sort_price_asc"),
+              price_desc: t("sort_price_desc"),
+            }}
+          />
         </div>
 
         {/* Categorized Sections with Centered Bold Heading + Solid Accent Rule (tkstoredz.com layout) */}

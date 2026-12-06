@@ -3,11 +3,12 @@
 import { useState, useEffect, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/routing";
-import { Gamepad2, Search, Loader2, ArrowUpDown } from "lucide-react";
+import { Gamepad2, Search, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Tilt from "react-parallax-tilt";
 import { useTranslations } from "next-intl";
 import { GameEmoji, GameImage } from "@/components/ui/GameImage";
+import { SortDropdown } from "@/components/ui/SortDropdown";
 import { resolveOrderedCategories, sortGamesWithCategories } from "@/lib/supabase/database";
 import { CACHE_KEYS, CatalogResponse, fetchCatalogClient, getCachedSync } from "@/lib/clientCache";
 
@@ -170,7 +171,7 @@ export default function GamesPage() {
         </div>
 
         {/* Category Filters & Visitor Sort */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 relative z-30">
           {categories.length > 1 && (
             <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
               {categories.map(cat => (
@@ -190,22 +191,18 @@ export default function GamesPage() {
             </div>
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#0097F4]" />
-              {tShowcase("sort_label")}
-            </span>
-            <select
-              aria-label={tShowcase("sort_label")}
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as "recommended" | "price_asc" | "price_desc")}
-              className="h-9 rounded-full bg-white/80 dark:bg-black/40 border border-black/10 dark:border-white/15 px-3 text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:border-[#0097F4] cursor-pointer"
-            >
-              <option value="recommended">{tShowcase("sort_recommended")}</option>
-              <option value="price_asc">{tShowcase("sort_price_asc")}</option>
-              <option value="price_desc">{tShowcase("sort_price_desc")}</option>
-            </select>
-          </div>
+          <SortDropdown
+            label={tShowcase("sort_label")}
+            value={sortBy}
+            onChange={setSortBy}
+            variant="pill"
+            align="center"
+            options={{
+              recommended: tShowcase("sort_recommended"),
+              price_asc: tShowcase("sort_price_asc"),
+              price_desc: tShowcase("sort_price_desc"),
+            }}
+          />
         </div>
       </div>
 
