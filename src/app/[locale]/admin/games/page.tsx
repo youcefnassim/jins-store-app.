@@ -22,7 +22,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { Reorder } from "framer-motion";
+import { Reorder, useDragControls } from "framer-motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/routing";
@@ -39,6 +39,7 @@ import { useCurrencyStore } from "@/store/useCurrencyStore";
 
 interface GamePackage {
   id?: string;
+  _clientKey?: string;
   label: string;
   price: number;
   emoji?: string | null;
@@ -78,6 +79,12 @@ const EMPTY_PACKAGE: GamePackage = {
   popular: false,
 };
 
+let pkgClientKeySeq = 0;
+function createEmptyPackage(): GamePackage {
+  pkgClientKeySeq += 1;
+  return { ...EMPTY_PACKAGE, _clientKey: `pkg-${pkgClientKeySeq}` };
+}
+
 const EMPTY_GAME_FORM: GameFormState = {
   name: "",
   slug: "",
@@ -114,6 +121,272 @@ function computeMinPaidPrice(packages: GamePackage[] | undefined): number | null
   if (!packages || packages.length === 0) return null;
   const paid = packages.map((p) => p.price).filter((price) => Number.isFinite(price) && price > 0);
   return paid.length > 0 ? Math.min(...paid) : 0;
+}
+
+interface SortablePackageCardProps {
+  pkg: GamePackage;
+  index: number;
+  total: number;
+  usdRate: number;
+  isUploadingPkg: boolean;
+  uploadDisabled: boolean;
+  onUpdateField: (index: number, field: keyof GamePackage, value: string | number | boolean) => void;
+  onMove: (index: number, action: "top" | "up" | "down") => void;
+  onRemove: (index: number) => void;
+  onUploadEmoji: (e: React.ChangeEvent<HTMLInputElement>, index: number) => void;
+}
+
+/** Draggable and button-reorderable offer editor card inside Add/Edit Game modal. */
+function SortablePackageCard({
+  pkg,
+  index,
+  total,
+  usdRate,
+  isUploadingPkg,
+  uploadDisabled,
+  onUpdateField,
+  onMove,
+  onRemove,
+  onUploadEmoji,
+}: SortablePackageCardProps) {
+  const dragControls = useDragControls();
+  const costDzd = Math.round((pkg.cost_usd || 0) * usdRate);
+  const profitDzd = (pkg.price || 0) - costDzd;
+  const marginPct = (pkg.price || 0) > 0 ? Math.round((profitDzd / pkg.price) * 100) : 0;
+
+  return (
+    <Reorder.Item
+      value={pkg}
+      dragListener={false}
+      dragControls={dragControls}
+      className="p-4 rounded-2xl bg-[#111528] border border-white/10 hover:border-[#0097F4]/35 relative group space-y-3 shadow-sm"
+    >
+      {/* Position Handle + Quick Order Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onPointerDown={(e) => dragControls.start(e)}
+            title="Glisser pour déplacer cette offre"
+            aria-label={`Déplacer l'offre ${index + 1}`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-[#0097F4]/15 border border-white/10 hover:border-[#0097F4]/40 text-slate-300 hover:text-white cursor-grab active:cursor-grabbing touch-none transition-colors"
+          >
+            <GripVertical className="w-3.5 h-3.5 text-[#0097F4]" />
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0097F4]">
+              #{index + 1}
+            </span>
+          </button>
+          <span className="text-[11px] text-slate-400 hidden sm:inline">
+            Glissez ou utilisez les flèches pour changer la position
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onMove(index, "top")}
+            disabled={index === 0}
+            title="Placer en 1re position"
+            aria-label="Placer en 1re position"
+            className="h-7 px-2 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-[11px] font-bold text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center gap-1 cursor-pointer"
+          >
+            <ArrowUpToLine className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Top</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onMove(index, "up")}
+            disabled={index === 0}
+            title="Monter d'une position"
+            aria-label="Monter d'une position"
+            className="w-7 h-7 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center justify-center cursor-pointer"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onMove(index, "down")}
+            disabled={index === total - 1}
+            title="Descendre d'une position"
+            aria-label="Descendre d'une position"
+            className="w-7 h-7 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center justify-center cursor-pointer"
+          >
+            <ArrowDown className="w-3.5 h-3.5" />
+          </button>
+          {total > 1 && (
+            <button
+              type="button"
+              onClick={() => onRemove(index)}
+              title="Supprimer cette offre"
+              aria-label="Supprimer cette offre"
+              className="w-7 h-7 ml-1 rounded-lg bg-red-500/15 hover:bg-red-500 text-red-400 hover:text-white transition-colors flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
+        <div className="sm:col-span-4">
+          <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
+            Label (ex: 86 Diamants)
+          </label>
+          <Input
+            required
+            value={pkg.label}
+            onChange={(e) => onUpdateField(index, "label", e.target.value)}
+            className="h-10 bg-black/40 border-white/10 rounded-xl text-white text-sm"
+            placeholder="Nom du pack"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <label className="text-[11px] font-semibold text-amber-300/90 uppercase tracking-wider mb-1.5 block">
+            ID MooGold
+          </label>
+          <Input
+            placeholder="ex: 215570"
+            value={pkg.provider_code || ""}
+            onChange={(e) => onUpdateField(index, "provider_code", e.target.value)}
+            className="h-10 bg-black/40 border-amber-500/20 rounded-xl text-amber-300 font-mono text-xs"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
+            Coût ($)
+          </label>
+          <Input
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="0.90"
+            value={pkg.cost_usd || ""}
+            onChange={(e) => onUpdateField(index, "cost_usd", parseFloat(e.target.value) || 0)}
+            className="h-10 bg-black/40 border-white/10 rounded-xl text-white font-mono text-xs"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
+            Vente (DA)
+          </label>
+          <Input
+            required
+            type="number"
+            min="0"
+            value={pkg.price}
+            onChange={(e) => onUpdateField(index, "price", parseInt(e.target.value, 10) || 0)}
+            className="h-10 bg-black/40 border-white/10 rounded-xl text-[#27AE60] font-bold font-mono"
+          />
+        </div>
+      </div>
+
+      {/* Per-offer custom emoji or uploaded photo */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-white/5">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div
+            className="relative w-10 h-10 rounded-xl bg-black/50 border border-white/15 flex items-center justify-center overflow-hidden p-1 shrink-0"
+            title="Émoji ou photo de cette offre"
+          >
+            <GameEmoji
+              key={pkg.emoji || `empty-${index}`}
+              emoji={pkg.emoji}
+              alt={pkg.label || "Offre"}
+              imgClassName="w-full h-full object-contain rounded-md"
+              textClassName="text-xl leading-none select-none"
+              fallbackClassName="w-4 h-4 text-white/30"
+            />
+            {pkg.emoji && (
+              <button
+                type="button"
+                onClick={() => onUpdateField(index, "emoji", "")}
+                title="Retirer l'émoji de cette offre"
+                aria-label="Retirer l'émoji de cette offre"
+                className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-black/85 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+          <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+            Émoji / Photo de l&apos;offre
+          </span>
+        </div>
+
+        <div className="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+          <div className="relative shrink-0">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              onChange={(e) => onUploadEmoji(e, index)}
+              disabled={uploadDisabled}
+              aria-label={`Uploader émoji ou photo pour ${pkg.label || `l'offre ${index + 1}`}`}
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
+            />
+            <div
+              className={`inline-flex items-center gap-1.5 border border-dashed rounded-lg px-2.5 h-8 text-xs font-semibold transition-colors ${
+                isUploadingPkg
+                  ? "border-[#0097F4]/60 bg-[#0097F4]/15 text-[#0097F4]"
+                  : "border-white/20 bg-black/30 text-slate-300 hover:border-[#0097F4] hover:text-white hover:bg-[#0097F4]/10"
+              }`}
+            >
+              {isUploadingPkg ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span>Upload...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-3.5 h-3.5 text-[#0097F4] shrink-0" />
+                  <span>
+                    {isEmojiImageUrl(pkg.emoji) ? "Changer photo" : "Uploader émoji / photo"}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <Input
+            value={pkg.emoji || ""}
+            onChange={(e) => onUpdateField(index, "emoji", e.target.value)}
+            className="h-8 flex-1 min-w-[140px] bg-black/30 border-white/10 rounded-lg text-xs text-slate-200 placeholder:text-slate-600 font-mono"
+            placeholder="👑 ou laisser vide"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5 text-xs">
+        <button
+          type="button"
+          onClick={() => onUpdateField(index, "popular", !pkg.popular)}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-bold transition-colors cursor-pointer ${
+            pkg.popular
+              ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
+              : "bg-black/30 border-white/10 text-slate-400 hover:text-white"
+          }`}
+        >
+          <Star className={`w-3.5 h-3.5 ${pkg.popular ? "fill-amber-400 text-amber-400" : ""}`} />
+          <span>{pkg.popular ? "Pack Promo / Populaire activé" : "Marquer Promo / Populaire"}</span>
+        </button>
+
+        {Boolean(pkg.cost_usd && pkg.cost_usd > 0) && (
+          <div className="flex items-center gap-2">
+            <span className="text-slate-400">
+              Coût: <strong className="text-white font-mono">{costDzd} DA</strong>
+            </span>
+            <span className="text-slate-600">•</span>
+            <span
+              className={`font-bold flex items-center gap-1 ${
+                profitDzd >= 0 ? "text-emerald-400" : "text-red-400"
+              }`}
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              {profitDzd >= 0 ? `+${profitDzd}` : profitDzd} DA ({marginPct}%)
+            </span>
+          </div>
+        )}
+      </div>
+    </Reorder.Item>
+  );
 }
 
 interface GameFormModalProps {
@@ -191,6 +464,25 @@ function GameFormModal({
 
   const updatePkg = (index: number, field: keyof GamePackage, value: string | number | boolean) => {
     setPackages((prev) => prev.map((pkg, i) => (i === index ? { ...pkg, [field]: value } : pkg)));
+  };
+
+  const movePkg = (index: number, action: "top" | "up" | "down") => {
+    setPackages((prev) => {
+      if (index < 0 || index >= prev.length) return prev;
+      const next = [...prev];
+      if (action === "top") {
+        if (index === 0) return prev;
+        const [moved] = next.splice(index, 1);
+        next.unshift(moved);
+      } else if (action === "up") {
+        if (index === 0) return prev;
+        [next[index - 1], next[index]] = [next[index], next[index - 1]];
+      } else {
+        if (index >= next.length - 1) return prev;
+        [next[index], next[index + 1]] = [next[index + 1], next[index]];
+      }
+      return next;
+    });
   };
 
   return (
@@ -451,206 +743,42 @@ function GameFormModal({
               <div>
                 <h3 className="font-semibold text-lg text-white">Packs de prix</h3>
                 <p className="text-xs text-slate-400">
-                  Activez ★ Promo/Populaire sur un pack pour afficher le badge PROMO sur la carte d&apos;accueil.
+                  Glissez ou utilisez ↑ ↓ pour ordonner les offres, uploadez un émoji par offre, et activez ★ Promo.
                 </p>
               </div>
               <Button
                 type="button"
-                onClick={() =>
-                  setPackages((prev) => [...prev, { ...EMPTY_PACKAGE }])
-                }
+                onClick={() => setPackages((prev) => [...prev, createEmptyPackage()])}
                 className="bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl h-10 px-4 shrink-0"
               >
                 <Plus className="w-4 h-4 mr-1.5" /> Ajouter
               </Button>
             </div>
 
-            <div className="space-y-3">
-              {packages.map((pkg, index) => {
-                const costDzd = Math.round((pkg.cost_usd || 0) * usdRate);
-                const profitDzd = (pkg.price || 0) - costDzd;
-                const marginPct = (pkg.price || 0) > 0 ? Math.round((profitDzd / pkg.price) * 100) : 0;
-                const isUploadingPkg = uploadingPkgIndex === index;
-
-                return (
-                  <div
-                    key={pkg.id || index}
-                    className="p-4 rounded-2xl bg-white/5 border border-white/10 relative group space-y-3"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-12 items-end gap-3">
-                      <div className="sm:col-span-4">
-                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
-                          Label (ex: 86 Diamants)
-                        </label>
-                        <Input
-                          required
-                          value={pkg.label}
-                          onChange={(e) => updatePkg(index, "label", e.target.value)}
-                          className="h-10 bg-black/40 border-white/10 rounded-xl text-white text-sm"
-                          placeholder="Nom du pack"
-                        />
-                      </div>
-                      <div className="sm:col-span-3">
-                        <label className="text-[11px] font-semibold text-amber-300/90 uppercase tracking-wider mb-1.5 block">
-                          ID MooGold
-                        </label>
-                        <Input
-                          placeholder="ex: 215570"
-                          value={pkg.provider_code || ""}
-                          onChange={(e) => updatePkg(index, "provider_code", e.target.value)}
-                          className="h-10 bg-black/40 border-amber-500/20 rounded-xl text-amber-300 font-mono text-xs"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
-                          Coût ($)
-                        </label>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          placeholder="0.90"
-                          value={pkg.cost_usd || ""}
-                          onChange={(e) => updatePkg(index, "cost_usd", parseFloat(e.target.value) || 0)}
-                          className="h-10 bg-black/40 border-white/10 rounded-xl text-white font-mono text-xs"
-                        />
-                      </div>
-                      <div className="sm:col-span-3">
-                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 block">
-                          Vente (DA)
-                        </label>
-                        <Input
-                          required
-                          type="number"
-                          min="0"
-                          value={pkg.price}
-                          onChange={(e) => updatePkg(index, "price", parseInt(e.target.value, 10) || 0)}
-                          className="h-10 bg-black/40 border-white/10 rounded-xl text-[#27AE60] font-bold font-mono"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Per-offer custom emoji or uploaded photo */}
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-white/5">
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <div
-                          className="relative w-10 h-10 rounded-xl bg-black/50 border border-white/15 flex items-center justify-center overflow-hidden p-1 shrink-0"
-                          title="Émoji ou photo de cette offre"
-                        >
-                          <GameEmoji
-                            key={pkg.emoji || `empty-${index}`}
-                            emoji={pkg.emoji}
-                            alt={pkg.label || "Offre"}
-                            imgClassName="w-full h-full object-contain rounded-md"
-                            textClassName="text-xl leading-none select-none"
-                            fallbackClassName="w-4 h-4 text-white/30"
-                          />
-                          {pkg.emoji && (
-                            <button
-                              type="button"
-                              onClick={() => updatePkg(index, "emoji", "")}
-                              title="Retirer l'émoji de cette offre"
-                              aria-label="Retirer l'émoji de cette offre"
-                              className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-black/85 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                              <X className="w-2.5 h-2.5" />
-                            </button>
-                          )}
-                        </div>
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap">
-                          Émoji / Photo de l&apos;offre
-                        </span>
-                      </div>
-
-                      <div className="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
-                        <div className="relative shrink-0">
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp,image/gif"
-                            onChange={(e) => handlePackageEmojiUpload(e, index)}
-                            disabled={uploadingField !== null || uploadingPkgIndex !== null}
-                            aria-label={`Uploader émoji ou photo pour ${pkg.label || `l'offre ${index + 1}`}`}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
-                          />
-                          <div
-                            className={`inline-flex items-center gap-1.5 border border-dashed rounded-lg px-2.5 h-8 text-xs font-semibold transition-colors ${
-                              isUploadingPkg
-                                ? "border-[#0097F4]/60 bg-[#0097F4]/15 text-[#0097F4]"
-                                : "border-white/20 bg-black/30 text-slate-300 hover:border-[#0097F4] hover:text-white hover:bg-[#0097F4]/10"
-                            }`}
-                          >
-                            {isUploadingPkg ? (
-                              <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                                <span>Upload...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Upload className="w-3.5 h-3.5 text-[#0097F4] shrink-0" />
-                                <span>
-                                  {isEmojiImageUrl(pkg.emoji) ? "Changer photo" : "Uploader émoji / photo"}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <Input
-                          value={pkg.emoji || ""}
-                          onChange={(e) => updatePkg(index, "emoji", e.target.value)}
-                          className="h-8 flex-1 min-w-[140px] bg-black/30 border-white/10 rounded-lg text-xs text-slate-200 placeholder:text-slate-600 font-mono"
-                          placeholder="👑 ou laisser vide"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => updatePkg(index, "popular", !pkg.popular)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-bold transition-colors cursor-pointer ${
-                          pkg.popular
-                            ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
-                            : "bg-black/30 border-white/10 text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        <Star className={`w-3.5 h-3.5 ${pkg.popular ? "fill-amber-400 text-amber-400" : ""}`} />
-                        <span>{pkg.popular ? "Pack Promo / Populaire activé" : "Marquer Promo / Populaire"}</span>
-                      </button>
-
-                      {Boolean(pkg.cost_usd && pkg.cost_usd > 0) && (
-                        <div className="flex items-center gap-2">
-                          <span className="text-slate-400">
-                            Coût: <strong className="text-white font-mono">{costDzd} DA</strong>
-                          </span>
-                          <span className="text-slate-600">•</span>
-                          <span
-                            className={`font-bold flex items-center gap-1 ${
-                              profitDzd >= 0 ? "text-emerald-400" : "text-red-400"
-                            }`}
-                          >
-                            <TrendingUp className="w-3.5 h-3.5" />
-                            {profitDzd >= 0 ? `+${profitDzd}` : profitDzd} DA ({marginPct}%)
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {packages.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setPackages((prev) => prev.filter((_, i) => i !== index))}
-                        aria-label="Supprimer ce pack"
-                        className="absolute -top-2.5 -right-2.5 w-7 h-7 rounded-full bg-red-500 text-white shadow-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all p-0 flex items-center justify-center hover:bg-red-600"
-                      >
-                        <X className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <Reorder.Group
+              axis="y"
+              values={packages}
+              onReorder={setPackages}
+              className="space-y-3"
+            >
+              {packages.map((pkg, index) => (
+                <SortablePackageCard
+                  key={pkg.id || pkg._clientKey || `pkg-idx-${index}`}
+                  pkg={pkg}
+                  index={index}
+                  total={packages.length}
+                  usdRate={usdRate}
+                  isUploadingPkg={uploadingPkgIndex === index}
+                  uploadDisabled={uploadingField !== null || uploadingPkgIndex !== null}
+                  onUpdateField={updatePkg}
+                  onMove={movePkg}
+                  onRemove={(removeIdx) =>
+                    setPackages((prev) => prev.filter((_, i) => i !== removeIdx))
+                  }
+                  onUploadEmoji={handlePackageEmojiUpload}
+                />
+              ))}
+            </Reorder.Group>
           </div>
 
           <div className="flex justify-end gap-4 pt-5 border-t border-white/10">
@@ -710,14 +838,16 @@ export default function AdminGamesPage() {
   const [isAdding, setIsAdding] = useState(false);
   const [newGame, setNewGame] = useState<GameFormState>(EMPTY_GAME_FORM);
   const [newPackages, setNewPackages] = useState<GamePackage[]>([
-    { ...EMPTY_PACKAGE },
+    { ...EMPTY_PACKAGE, _clientKey: "init-create-0" },
   ]);
 
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editGameId, setEditGameId] = useState("");
   const [editGame, setEditGame] = useState<GameFormState>(EMPTY_GAME_FORM);
-  const [editPackages, setEditPackages] = useState<GamePackage[]>([{ ...EMPTY_PACKAGE }]);
+  const [editPackages, setEditPackages] = useState<GamePackage[]>([
+    { ...EMPTY_PACKAGE, _clientKey: "init-edit-0" },
+  ]);
 
   const fetchGames = useCallback(async () => {
     try {
@@ -869,7 +999,7 @@ export default function AdminGamesPage() {
         }
         setIsAddOpen(false);
         setNewGame(EMPTY_GAME_FORM);
-        setNewPackages([{ ...EMPTY_PACKAGE }]);
+        setNewPackages([createEmptyPackage()]);
         void fetchGames();
       } else {
         throw new Error(data.error);
@@ -893,8 +1023,12 @@ export default function AdminGamesPage() {
     });
     setEditPackages(
       game.packages?.length > 0
-        ? game.packages.map((p) => ({ ...p, emoji: p.emoji || "" }))
-        : [{ ...EMPTY_PACKAGE }]
+        ? game.packages.map((p, idx) => ({
+            ...p,
+            _clientKey: p.id || `edit-${game.id}-${idx}`,
+            emoji: p.emoji || "",
+          }))
+        : [createEmptyPackage()]
     );
     setIsEditOpen(true);
   };

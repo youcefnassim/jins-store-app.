@@ -127,16 +127,27 @@ export async function POST(request: NextRequest) {
           insertedRows = (insertedPrimary || []) as Array<{ id: string; label: string }>;
         }
 
-        if (insertedRows.length > 0 && pkgEmojis.some(Boolean)) {
-          const existingEmojiMap = await getSiteSetting<Record<string, string>>('package_emojis', {});
+        if (insertedRows.length > 0) {
+          const [existingEmojiMap, existingOrderMap] = await Promise.all([
+            getSiteSetting<Record<string, string>>('package_emojis', {}),
+            getSiteSetting<Record<string, number>>('package_order', {}),
+          ]);
           const nextEmojiMap = { ...existingEmojiMap };
+          const nextOrderMap = { ...existingOrderMap };
+          let emojiChanged = false;
           insertedRows.forEach((row, idx) => {
+            if (!row.id) return;
+            nextOrderMap[row.id] = idx;
             const val = pkgEmojis[idx];
-            if (val && row.id) {
+            if (val) {
               nextEmojiMap[row.id] = val;
+              emojiChanged = true;
             }
           });
-          await saveSiteSetting('package_emojis', nextEmojiMap);
+          await Promise.all([
+            saveSiteSetting('package_order', nextOrderMap),
+            emojiChanged ? saveSiteSetting('package_emojis', nextEmojiMap) : Promise.resolve(),
+          ]);
         }
       }
     }
@@ -191,18 +202,28 @@ export async function DELETE(request: NextRequest) {
 
     const removedIds = (pkgRows || []).map((p) => p.id).filter(Boolean);
     if (removedIds.length > 0) {
-      const existingMap = await getSiteSetting<Record<string, string>>('package_emojis', {});
-      let changed = false;
+      const [existingMap, existingOrderMap] = await Promise.all([
+        getSiteSetting<Record<string, string>>('package_emojis', {}),
+        getSiteSetting<Record<string, number>>('package_order', {}),
+      ]);
+      let emojiChanged = false;
+      let orderChanged = false;
       const nextMap = { ...existingMap };
+      const nextOrderMap = { ...existingOrderMap };
       for (const pkgId of removedIds) {
         if (nextMap[pkgId] !== undefined) {
           delete nextMap[pkgId];
-          changed = true;
+          emojiChanged = true;
+        }
+        if (nextOrderMap[pkgId] !== undefined) {
+          delete nextOrderMap[pkgId];
+          orderChanged = true;
         }
       }
-      if (changed) {
-        await saveSiteSetting('package_emojis', nextMap);
-      }
+      await Promise.all([
+        emojiChanged ? saveSiteSetting('package_emojis', nextMap) : Promise.resolve(),
+        orderChanged ? saveSiteSetting('package_order', nextOrderMap) : Promise.resolve(),
+      ]);
     }
 
     await logAdminAction({
@@ -294,7 +315,7 @@ export async function PUT(request: NextRequest) {
       if (!pkg || typeof pkg.label !== 'string' || !pkg.label.trim()) return false;
       return parseBoundedNumber(pkg.price, 0, 10_000_000) !== null;
     });
-    const incomingPackagesWithEmoji = filteredIncoming.map((pkg) => ({
+    const incomingPackagesWithEmoji = filteredIncoming.map((pkg, orderIndex) => ({
       row: {
         id: isValidUuid(pkg.id) ? pkg.id : undefined,
         game_id: id,
@@ -309,6 +330,7 @@ export async function PUT(request: NextRequest) {
         popular: pkg.popular === true,
       } satisfies PackageInput,
       emoji: sanitizeOptionalPackageEmoji(pkg.emoji),
+      orderIndex,
     }));
 
     const stripExtendedCols = (list: PackageInput[]) =>
@@ -373,13 +395,22 @@ export async function PUT(request: NextRequest) {
       await admin.from('game_packages').delete().in('id', toDelete);
     }
 
-    // Sync per-offer custom emojis / photos in site_settings
-    const existingPkgEmojiMap = await getSiteSetting<Record<string, string>>('package_emojis', {});
+    // Sync per-offer custom emojis / photos and display positions in site_settings
+    const [existingPkgEmojiMap, existingPkgOrderMap] = await Promise.all([
+      getSiteSetting<Record<string, string>>('package_emojis', {}),
+      getSiteSetting<Record<string, number>>('package_order', {}),
+    ]);
     const nextPkgEmojiMap = { ...existingPkgEmojiMap };
+    const nextPkgOrderMap = { ...existingPkgOrderMap };
     let pkgEmojiMapChanged = false;
+    let pkgOrderMapChanged = false;
 
     for (const item of withIdItems) {
       const pkgId = item.row.id!;
+      if (nextPkgOrderMap[pkgId] !== item.orderIndex) {
+        nextPkgOrderMap[pkgId] = item.orderIndex;
+        pkgOrderMapChanged = true;
+      }
       if (item.emoji) {
         if (nextPkgEmojiMap[pkgId] !== item.emoji) {
           nextPkgEmojiMap[pkgId] = item.emoji;
@@ -392,10 +423,15 @@ export async function PUT(request: NextRequest) {
     }
 
     insertedNewRows.forEach((row, idx) => {
-      const emojiVal = withoutIdItems[idx]?.emoji;
-      if (emojiVal && row.id) {
-        nextPkgEmojiMap[row.id] = emojiVal;
-        pkgEmojiMapChanged = true;
+      if (!row.id) return;
+      const meta = withoutIdItems[idx];
+      if (meta) {
+        nextPkgOrderMap[row.id] = meta.orderIndex;
+        pkgOrderMapChanged = true;
+        if (meta.emoji) {
+          nextPkgEmojiMap[row.id] = meta.emoji;
+          pkgEmojiMapChanged = true;
+        }
       }
     });
 
@@ -404,11 +440,16 @@ export async function PUT(request: NextRequest) {
         delete nextPkgEmojiMap[deletedId];
         pkgEmojiMapChanged = true;
       }
+      if (nextPkgOrderMap[deletedId] !== undefined) {
+        delete nextPkgOrderMap[deletedId];
+        pkgOrderMapChanged = true;
+      }
     }
 
-    if (pkgEmojiMapChanged) {
-      await saveSiteSetting('package_emojis', nextPkgEmojiMap);
-    }
+    await Promise.all([
+      pkgEmojiMapChanged ? saveSiteSetting('package_emojis', nextPkgEmojiMap) : Promise.resolve(),
+      pkgOrderMapChanged ? saveSiteSetting('package_order', nextPkgOrderMap) : Promise.resolve(),
+    ]);
 
     await logAdminAction({
       adminId: guard.user.id,

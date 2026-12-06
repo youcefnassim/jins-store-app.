@@ -20,6 +20,7 @@ export type DbPackage = {
   label: string;
   price: number;
   emoji?: string | null;
+  sort_order?: number;
   popular?: boolean;
   created_at: string;
 };
@@ -159,22 +160,67 @@ export async function getGameBySlug(slug: string): Promise<DbGame | null> {
 // Packages
 // ──────────────────────────────────────────────
 
-async function fetchPackageEmojiMap(): Promise<Record<string, string>> {
+/**
+ * Sorts game packages using Admin-saved custom order (`package_order` map),
+ * falling back to ascending price for any newly added/unordered packs.
+ */
+export function sortPackagesByOrder<
+  T extends { id?: string; price?: number | null; sort_order?: number | null }
+>(packages: T[], orderMap?: Record<string, number> | null): T[] {
+  return [...packages].sort((a, b) => {
+    const posA =
+      a.id && orderMap && typeof orderMap[a.id] === 'number'
+        ? orderMap[a.id]
+        : typeof a.sort_order === 'number'
+        ? a.sort_order
+        : Number.MAX_SAFE_INTEGER;
+    const posB =
+      b.id && orderMap && typeof orderMap[b.id] === 'number'
+        ? orderMap[b.id]
+        : typeof b.sort_order === 'number'
+        ? b.sort_order
+        : Number.MAX_SAFE_INTEGER;
+
+    if (posA !== posB) return posA - posB;
+    return (a.price || 0) - (b.price || 0);
+  });
+}
+
+async function fetchPackageMetaMaps(): Promise<{
+  emojis: Record<string, string>;
+  order: Record<string, number>;
+}> {
+  const result = {
+    emojis: {} as Record<string, string>,
+    order: {} as Record<string, number>,
+  };
   try {
     const { data, error } = await supabase
       .from('site_settings')
-      .select('value')
-      .eq('key', 'package_emojis')
-      .maybeSingle();
+      .select('key, value')
+      .in('key', ['package_emojis', 'package_order']);
 
-    if (error || !data?.value) return {};
-    if (typeof data.value === 'string') {
-      const parsed = JSON.parse(data.value) as unknown;
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    if (error || !Array.isArray(data)) return result;
+
+    for (const row of data) {
+      let parsed: unknown = row.value;
+      if (typeof parsed === 'string') {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch {
+          parsed = null;
+        }
+      }
+      if (!parsed || typeof parsed !== 'object') continue;
+      if (row.key === 'package_emojis') {
+        result.emojis = parsed as Record<string, string>;
+      } else if (row.key === 'package_order') {
+        result.order = parsed as Record<string, number>;
+      }
     }
-    return typeof data.value === 'object' ? (data.value as Record<string, string>) : {};
+    return result;
   } catch {
-    return {};
+    return result;
   }
 }
 
@@ -183,39 +229,40 @@ export async function getPackagesByGame(gameSlug: string): Promise<DbPackage[]> 
   const game = await getGameBySlug(gameSlug);
   if (!game) return [];
 
-  const [{ data, error }, emojiMap] = await Promise.all([
+  const [{ data, error }, { emojis, order }] = await Promise.all([
     supabase
       .from('game_packages')
       .select('*')
       .eq('game_id', game.id)
       .order('price', { ascending: true }),
-    fetchPackageEmojiMap(),
+    fetchPackageMetaMaps(),
   ]);
 
   if (error) {
     console.error('getPackagesByGame error:', error.message);
     return [];
   }
-  return (data ?? []).map((pkg) => ({
+  const merged = (data ?? []).map((pkg) => ({
     ...pkg,
-    emoji: (pkg.id && emojiMap[pkg.id]) || pkg.emoji || null,
+    emoji: (pkg.id && emojis[pkg.id]) || pkg.emoji || null,
   }));
+  return sortPackagesByOrder(merged, order);
 }
 
 export async function getPackageById(packageId: string): Promise<DbPackage | null> {
-  const [{ data, error }, emojiMap] = await Promise.all([
+  const [{ data, error }, { emojis }] = await Promise.all([
     supabase
       .from('game_packages')
       .select('*')
       .eq('id', packageId)
       .single(),
-    fetchPackageEmojiMap(),
+    fetchPackageMetaMaps(),
   ]);
 
   if (error || !data) return null;
   return {
     ...data,
-    emoji: (data.id && emojiMap[data.id]) || data.emoji || null,
+    emoji: (data.id && emojis[data.id]) || data.emoji || null,
   };
 }
 

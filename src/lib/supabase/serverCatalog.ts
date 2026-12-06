@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { getSiteSetting } from '@/lib/settingsStore';
-import { resolveGameImageUrl, sortGamesWithCategories } from '@/lib/supabase/database';
+import { resolveGameImageUrl, sortGamesWithCategories, sortPackagesByOrder } from '@/lib/supabase/database';
 import { getSupabaseAnon, mapReview } from '@/lib/supabase/server';
 import { DEFAULT_PAYMENT_SETTINGS, PaymentAccountsSettings } from '@/lib/payment-settings';
 
@@ -72,10 +72,11 @@ export const getCachedStorefrontCatalog = unstable_cache(
   async (): Promise<{ games: StorefrontGame[]; categoryOrder: string[] }> => {
     try {
       const supabase = getSupabaseAnon();
-      const [{ data: games, error: gamesError }, savedCategoryOrder, packageEmojis] = await Promise.all([
+      const [{ data: games, error: gamesError }, savedCategoryOrder, packageEmojis, packageOrder] = await Promise.all([
         supabase.from('games').select('*, packages:game_packages(*)'),
         getSiteSetting<string[]>('category_order', []),
         getSiteSetting<Record<string, string>>('package_emojis', {}),
+        getSiteSetting<Record<string, number>>('package_order', {}),
       ]);
 
       if (gamesError) {
@@ -88,12 +89,13 @@ export const getCachedStorefrontCatalog = unstable_cache(
         image_url: resolveGameImageUrl(game.image_url, game.slug),
         category: (game.category || '').trim() || 'Jeux',
         sort_order: game.sort_order ?? 0,
-        packages: ((game.packages || []) as StorefrontPackage[])
-          .map((pkg) => ({
+        packages: sortPackagesByOrder(
+          ((game.packages || []) as StorefrontPackage[]).map((pkg) => ({
             ...pkg,
             emoji: (pkg.id && packageEmojis[pkg.id]) || pkg.emoji || null,
-          }))
-          .sort((a, b) => (a.price || 0) - (b.price || 0)),
+          })),
+          packageOrder
+        ),
       }));
 
       const { games: formattedGames, categories: categoryOrder } = sortGamesWithCategories(
