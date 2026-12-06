@@ -53,6 +53,62 @@ export const LOCAL_GAME_IMAGE_FALLBACKS: Record<string, string> = {
 
 const BLOCKED_OR_HOTLINK_HOSTS = ['pin.it', 'pinterest.com/pin/', 'kinefelvai.com'];
 
+export const DEFAULT_CATEGORY_ORDER = ['Jeux', 'Abonnements', 'Cartes Cadeaux', 'IPTV', 'Logiciels'];
+
+/**
+ * Computes ordered unique categories from items, honoring custom saved category order first
+ * and falling back to DEFAULT_CATEGORY_ORDER before remaining categories alphabetically.
+ */
+export function resolveOrderedCategories<T extends { category?: string | null }>(
+  items: T[],
+  savedOrder?: string[] | null
+): string[] {
+  const present = Array.from(new Set(items.map((item) => (item.category || '').trim() || 'Jeux')));
+  const priorityList =
+    savedOrder && savedOrder.length > 0
+      ? [...savedOrder, ...DEFAULT_CATEGORY_ORDER]
+      : DEFAULT_CATEGORY_ORDER;
+
+  const priorityIndex = new Map<string, number>();
+  priorityList.forEach((cat, idx) => {
+    const key = cat.trim().toLowerCase();
+    if (key && !priorityIndex.has(key)) {
+      priorityIndex.set(key, idx);
+    }
+  });
+
+  return present.sort((a, b) => {
+    const idxA = priorityIndex.get(a.toLowerCase());
+    const idxB = priorityIndex.get(b.toLowerCase());
+    if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+    if (idxA !== undefined) return -1;
+    if (idxB !== undefined) return 1;
+    return a.localeCompare(b, 'fr');
+  });
+}
+
+/**
+ * Sorts items consistently by category order first, then sort_order, then name.
+ */
+export function sortGamesWithCategories<
+  T extends { category?: string | null; sort_order?: number | null; name?: string }
+>(items: T[], savedOrder?: string[] | null): { games: T[]; categories: string[] } {
+  const categories = resolveOrderedCategories(items, savedOrder);
+  const catRank = new Map(categories.map((cat, idx) => [cat, idx]));
+
+  const sorted = [...items].sort((a, b) => {
+    const rankA = catRank.get((a.category || '').trim() || 'Jeux') ?? 999;
+    const rankB = catRank.get((b.category || '').trim() || 'Jeux') ?? 999;
+    if (rankA !== rankB) return rankA - rankB;
+    const orderA = a.sort_order ?? 0;
+    const orderB = b.sort_order ?? 0;
+    if (orderA !== orderB) return orderA - orderB;
+    return (a.name || '').localeCompare(b.name || '', 'fr');
+  });
+
+  return { games: sorted, categories };
+}
+
 /**
  * Replaces missing, Pinterest HTML, or CORP same-origin blocked links
  * with local game assets so <img> never breaks across origins.
@@ -71,6 +127,7 @@ export async function getGames(): Promise<DbGame[]> {
   const { data, error } = await supabase
     .from('games')
     .select('*')
+    .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true });
 
   if (error) {

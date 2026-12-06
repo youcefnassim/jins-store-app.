@@ -595,7 +595,11 @@
     "promo_ff": "Passe & Diamants Promo",
     "promo_pubg": "Royale Pass & UC Directs",
     "promo_valorant": "Codes VP Riot 100% Valides",
-    "promo_efootball": "Coins & Packs eFootball"
+    "promo_efootball": "Coins & Packs eFootball",
+    "sort_label": "Trier :",
+    "sort_recommended": "Ordre recommandé",
+    "sort_price_asc": "Prix croissant",
+    "sort_price_desc": "Prix décroissant"
   },
   "QuickSettings": {
     "title": "Préférences",

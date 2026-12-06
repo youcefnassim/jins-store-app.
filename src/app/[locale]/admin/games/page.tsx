@@ -1,12 +1,16 @@
 "use client";
 
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpToLine,
   Coins,
   Eye,
   Gamepad2,
   GripVertical,
   Image as ImageIcon,
   Info,
+  Layers,
   ListOrdered,
   Loader2,
   Pencil,
@@ -26,6 +30,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GameImage } from "@/components/ui/GameImage";
+import {
+  resolveOrderedCategories,
+  sortGamesWithCategories,
+} from "@/lib/supabase/database";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 
 interface GamePackage {
@@ -503,10 +511,16 @@ function GameFormModal({
 
 export default function AdminGamesPage() {
   const [games, setGames] = useState<Game[]>([]);
+  const [savedCategoryOrder, setSavedCategoryOrder] = useState<string[]>([]);
+  const [orderedCategories, setOrderedCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [isReorderMode, setIsReorderMode] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
+  const [reorderBackup, setReorderBackup] = useState<{
+    games: Game[];
+    categories: string[];
+  } | null>(null);
 
   // Currency Store & Rates (Saved in Supabase site_settings)
   const { rates, setRate } = useCurrencyStore();
@@ -533,8 +547,14 @@ export default function AdminGamesPage() {
       const res = await fetch(`/api/games?t=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
       if (res.ok && Array.isArray(data.games)) {
-        const sortedGames = (data.games as Game[]).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+        const orderFromApi = Array.isArray(data.categoryOrder) ? (data.categoryOrder as string[]) : [];
+        const { games: sortedGames, categories } = sortGamesWithCategories(
+          data.games as Game[],
+          orderFromApi
+        );
         setGames(sortedGames);
+        setSavedCategoryOrder(categories);
+        setOrderedCategories(categories);
       } else {
         throw new Error(data.error);
       }
@@ -559,8 +579,16 @@ export default function AdminGamesPage() {
         ]);
         if (!cancelled) {
           if (gamesRes.ok && Array.isArray(gamesData.games)) {
-            const sortedGames = (gamesData.games as Game[]).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+            const orderFromApi = Array.isArray(gamesData.categoryOrder)
+              ? (gamesData.categoryOrder as string[])
+              : [];
+            const { games: sortedGames, categories } = sortGamesWithCategories(
+              gamesData.games as Game[],
+              orderFromApi
+            );
             setGames(sortedGames);
+            setSavedCategoryOrder(categories);
+            setOrderedCategories(categories);
           } else {
             toast.error("Erreur lors du chargement des jeux");
           }
@@ -699,23 +727,104 @@ export default function AdminGamesPage() {
     }
   };
 
+  const enterReorderMode = () => {
+    const resolvedCats = resolveOrderedCategories(games, savedCategoryOrder);
+    setReorderBackup({
+      games: games.map((g) => ({ ...g })),
+      categories: [...resolvedCats],
+    });
+    setOrderedCategories(resolvedCats);
+    setIsReorderMode(true);
+  };
+
+  const cancelReorderMode = () => {
+    if (reorderBackup) {
+      setGames(reorderBackup.games);
+      setOrderedCategories(reorderBackup.categories);
+    }
+    setReorderBackup(null);
+    setIsReorderMode(false);
+  };
+
+  const moveCategory = (index: number, delta: -1 | 1) => {
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= orderedCategories.length) return;
+    const next = [...orderedCategories];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    setOrderedCategories(next);
+  };
+
+  const updateCategoryItems = (cat: string, nextCatItems: Game[]) => {
+    setGames((prev) => {
+      const others = prev.filter((g) => (g.category?.trim() || "Jeux") !== cat);
+      const updated = nextCatItems.map((g, idx) => ({
+        ...g,
+        category: cat,
+        sort_order: idx,
+      }));
+      return [...others, ...updated];
+    });
+  };
+
+  const moveGameInCategory = (cat: string, gameId: string, action: "top" | "up" | "down") => {
+    const catItems = games.filter((g) => (g.category?.trim() || "Jeux") === cat);
+    const idx = catItems.findIndex((g) => g.id === gameId);
+    if (idx === -1) return;
+
+    const next = [...catItems];
+    if (action === "top") {
+      if (idx === 0) return;
+      const [item] = next.splice(idx, 1);
+      next.unshift(item);
+    } else if (action === "up") {
+      if (idx === 0) return;
+      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+    } else if (action === "down") {
+      if (idx >= next.length - 1) return;
+      [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+    }
+    updateCategoryItems(cat, next);
+  };
+
+  const moveGameToCategory = (gameId: string, targetCategory: string) => {
+    const cleanTarget = targetCategory.trim() || "Jeux";
+    setGames((prev) => {
+      const targetCount = prev.filter((g) => (g.category?.trim() || "Jeux") === cleanTarget).length;
+      return prev.map((g) =>
+        g.id === gameId ? { ...g, category: cleanTarget, sort_order: targetCount } : g
+      );
+    });
+    if (!orderedCategories.includes(cleanTarget)) {
+      setOrderedCategories((prev) => [...prev, cleanTarget]);
+    }
+  };
+
   const handleSaveReorder = async () => {
     setIsSavingOrder(true);
     try {
-      const orderedGames = games.map((game, index) => ({
-        id: game.id,
-        sort_order: index,
-      }));
+      const orderedGames: Array<{ id: string; sort_order: number; category: string }> = [];
+      orderedCategories.forEach((cat) => {
+        const catItems = games.filter((g) => (g.category?.trim() || "Jeux") === cat);
+        catItems.forEach((game, idx) => {
+          orderedGames.push({
+            id: game.id,
+            sort_order: idx,
+            category: cat,
+          });
+        });
+      });
 
       const res = await fetch("/api/admin/games/reorder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderedGames }),
+        body: JSON.stringify({ orderedGames, categoryOrder: orderedCategories }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        toast.success("Ordre sauvegardé avec succès !");
+        toast.success("✅ Organisation des catégories et jeux enregistrée !");
+        setReorderBackup(null);
         setIsReorderMode(false);
         await fetchGames();
       } else {
@@ -729,8 +838,8 @@ export default function AdminGamesPage() {
   };
 
   const categories = useMemo(
-    () => Array.from(new Set(games.map((g) => g.category?.trim() || "Jeux"))),
-    [games]
+    () => resolveOrderedCategories(games, savedCategoryOrder),
+    [games, savedCategoryOrder]
   );
 
   const groupedSections = useMemo(() => {
@@ -764,22 +873,33 @@ export default function AdminGamesPage() {
             </Link>
           </Button>
           {isReorderMode ? (
-            <Button
-              onClick={handleSaveReorder}
-              disabled={isSavingOrder}
-              className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-500/20"
-            >
-              {isSavingOrder ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-              Sauvegarder l&apos;ordre
-            </Button>
+            <>
+              <Button
+                onClick={cancelReorderMode}
+                disabled={isSavingOrder}
+                variant="outline"
+                className="w-full sm:w-auto border-white/15 bg-white/5 text-slate-200 rounded-xl hover:bg-white/10"
+              >
+                <X className="w-4 h-4 mr-2" />
+                Annuler
+              </Button>
+              <Button
+                onClick={handleSaveReorder}
+                disabled={isSavingOrder}
+                className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-500/20 font-bold"
+              >
+                {isSavingOrder ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                Sauvegarder l&apos;organisation
+              </Button>
+            </>
           ) : (
             <Button
-              onClick={() => setIsReorderMode(true)}
+              onClick={enterReorderMode}
               variant="outline"
-              className="w-full sm:w-auto flex-1 border-white/10 bg-black/40 text-white rounded-xl hover:bg-white/10"
+              className="w-full sm:w-auto flex-1 border-white/10 bg-black/40 text-white rounded-xl hover:bg-white/10 hover:border-[#0097F4]/50"
             >
-              <ListOrdered className="w-4 h-4 mr-2" />
-              Réorganiser
+              <ListOrdered className="w-4 h-4 mr-2 text-[#0097F4]" />
+              Organiser / Déplacer
             </Button>
           )}
           <Button
@@ -900,40 +1020,228 @@ export default function AdminGamesPage() {
           <p className="text-sm">Ajoutez un premier jeu pour l&apos;afficher sur la boutique.</p>
         </div>
       ) : isReorderMode ? (
-        <div className="bg-[#0d1020] border border-white/5 rounded-2xl p-6">
-          <p className="text-sm text-slate-400 mb-6 flex items-center gap-2">
-            <Info className="w-4 h-4" />
-            Glissez-déposez les jeux pour les réorganiser. N&apos;oubliez pas de sauvegarder une fois terminé.
-          </p>
-          <Reorder.Group axis="y" values={games} onReorder={setGames} className="space-y-3">
-            {games.map((game, index) => (
-              <Reorder.Item
-                key={game.id}
-                value={game}
-                className="bg-black/40 border border-white/10 rounded-xl p-4 flex items-center justify-between cursor-grab active:cursor-grabbing hover:bg-white/5 transition-colors"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="p-2 bg-white/5 rounded-lg text-slate-400">
-                    <GripVertical className="w-5 h-5" />
-                  </div>
-                  <div className="w-10 h-10 rounded-lg bg-slate-950 border border-white/10 overflow-hidden flex items-center justify-center p-1">
-                    <GameImage
-                      src={game.image_url}
-                      slug={game.slug}
-                      alt={game.name}
-                      emoji={game.emoji}
-                      className="max-w-full max-h-full object-contain"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-white text-lg">{game.name}</h3>
-                    <p className="text-xs text-[#0097F4]">{game.category || "Jeux"}</p>
-                  </div>
+        <div className="space-y-8">
+          {/* 1. Order of Category Sections */}
+          <div className="bg-[#0d1020] border border-[#0097F4]/30 rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#0097F4]/15 border border-[#0097F4]/30 flex items-center justify-center text-[#0097F4]">
+                  <Layers className="w-5 h-5" />
                 </div>
-                <div className="text-sm font-bold text-slate-500">#{index + 1}</div>
-              </Reorder.Item>
-            ))}
-          </Reorder.Group>
+                <div>
+                  <h2 className="text-lg font-bold text-white">1. Ordre des Sections (Jeux, Abonnements...)</h2>
+                  <p className="text-xs text-slate-400">
+                    Glissez-déposez ou utilisez les flèches pour choisir quelle catégorie s&apos;affiche en premier sur l&apos;accueil.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <Reorder.Group
+              axis="y"
+              values={orderedCategories}
+              onReorder={setOrderedCategories}
+              className="space-y-2.5"
+            >
+              {orderedCategories.map((cat, idx) => {
+                const count = games.filter((g) => (g.category?.trim() || "Jeux") === cat).length;
+                return (
+                  <Reorder.Item
+                    key={cat}
+                    value={cat}
+                    className="bg-black/40 border border-white/10 hover:border-[#0097F4]/50 rounded-xl px-4 py-3 flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-1.5 bg-white/5 rounded-lg text-slate-400 shrink-0">
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-[#0097F4]/20 text-[#0097F4] text-xs font-extrabold shrink-0">
+                        Section #{idx + 1}
+                      </span>
+                      <span className="font-extrabold uppercase tracking-wide text-white truncate">
+                        {cat}
+                      </span>
+                      <span className="text-xs text-slate-400 shrink-0">({count})</span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveCategory(idx, -1)}
+                        disabled={idx === 0}
+                        title="Monter cette section"
+                        aria-label={`Monter ${cat}`}
+                        className="p-1.5 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveCategory(idx, 1)}
+                        disabled={idx === orderedCategories.length - 1}
+                        title="Descendre cette section"
+                        aria-label={`Descendre ${cat}`}
+                        className="p-1.5 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </Reorder.Item>
+                );
+              })}
+            </Reorder.Group>
+          </div>
+
+          {/* 2. Per-Category Game / Subscription Ordering */}
+          <div className="space-y-6">
+            {orderedCategories.map((cat, catIdx) => {
+              const catItems = games.filter((g) => (g.category?.trim() || "Jeux") === cat);
+              const allCategoryOptions = Array.from(new Set([...orderedCategories, ...CATEGORY_PRESETS]));
+
+              return (
+                <div
+                  key={cat}
+                  className="bg-[#0d1020] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Section #{catIdx + 1}
+                      </span>
+                      <h3 className="text-xl font-extrabold uppercase tracking-wider text-[#0097F4]">
+                        {cat} ({catItems.length})
+                      </h3>
+                    </div>
+                    <span className="text-xs text-slate-400 flex items-center gap-1.5">
+                      <Info className="w-3.5 h-3.5 text-[#0097F4]" />
+                      Glissez-déposez ou cliquez sur ↑ / ↓ / #1
+                    </span>
+                  </div>
+
+                  {catItems.length === 0 ? (
+                    <p className="text-sm text-slate-500 py-4 text-center">
+                      Aucun produit dans cette catégorie pour le moment.
+                    </p>
+                  ) : (
+                    <Reorder.Group
+                      axis="y"
+                      values={catItems}
+                      onReorder={(nextCatItems) => updateCategoryItems(cat, nextCatItems)}
+                      className="space-y-2.5"
+                    >
+                      {catItems.map((game, index) => {
+                        const minPrice = computeMinPaidPrice(game.packages);
+                        return (
+                          <Reorder.Item
+                            key={game.id}
+                            value={game}
+                            className="bg-black/40 border border-white/10 hover:border-[#0097F4]/40 rounded-xl p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-grab active:cursor-grabbing transition-colors"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="p-2 bg-white/5 rounded-lg text-slate-400 shrink-0">
+                                <GripVertical className="w-4 h-4" />
+                              </div>
+                              <span className="w-8 text-center font-mono text-xs font-extrabold text-[#0097F4] bg-[#0097F4]/10 border border-[#0097F4]/25 py-1 rounded-md shrink-0">
+                                #{index + 1}
+                              </span>
+                              <div className="w-11 h-11 rounded-lg bg-slate-950 border border-white/10 overflow-hidden flex items-center justify-center p-1 shrink-0">
+                                <GameImage
+                                  src={game.image_url}
+                                  slug={game.slug}
+                                  alt={game.name}
+                                  emoji={game.emoji}
+                                  className="max-w-full max-h-full object-contain"
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="font-bold text-white text-sm sm:text-base truncate">
+                                  {game.name}
+                                </h4>
+                                <div className="flex items-center gap-2 text-xs text-slate-400">
+                                  <span>{game.packages?.length || 0} packs</span>
+                                  {minPrice !== null && (
+                                    <span className="text-[#27AE60] font-bold font-mono">
+                                      dès {minPrice} DA
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                              <select
+                                aria-label={`Catégorie de ${game.name}`}
+                                value={game.category?.trim() || "Jeux"}
+                                onChange={(e) => moveGameToCategory(game.id, e.target.value)}
+                                className="h-8 rounded-lg bg-white/5 border border-white/10 text-xs text-slate-200 px-2 outline-none focus:border-[#0097F4] cursor-pointer"
+                              >
+                                {allCategoryOptions.map((opt) => (
+                                  <option key={opt} value={opt} className="bg-slate-900 text-white">
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <button
+                                type="button"
+                                onClick={() => moveGameInCategory(cat, game.id, "top")}
+                                disabled={index === 0}
+                                title="Placer en #1"
+                                aria-label={`Placer ${game.name} en premier`}
+                                className="h-8 px-2 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+                              >
+                                <ArrowUpToLine className="w-3.5 h-3.5" />
+                                <span className="hidden md:inline">#1</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveGameInCategory(cat, game.id, "up")}
+                                disabled={index === 0}
+                                title="Monter"
+                                aria-label={`Monter ${game.name}`}
+                                className="w-8 h-8 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center justify-center cursor-pointer"
+                              >
+                                <ArrowUp className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveGameInCategory(cat, game.id, "down")}
+                                disabled={index === catItems.length - 1}
+                                title="Descendre"
+                                aria-label={`Descendre ${game.name}`}
+                                className="w-8 h-8 rounded-lg bg-white/5 hover:bg-[#0097F4]/20 text-slate-300 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors flex items-center justify-center cursor-pointer"
+                              >
+                                <ArrowDown className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </Reorder.Item>
+                        );
+                      })}
+                    </Reorder.Group>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <Button
+              onClick={cancelReorderMode}
+              disabled={isSavingOrder}
+              variant="outline"
+              className="border-white/15 bg-white/5 text-slate-200 rounded-xl hover:bg-white/10"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleSaveReorder}
+              disabled={isSavingOrder}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-500/20 font-bold px-6"
+            >
+              {isSavingOrder ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+              Sauvegarder l&apos;organisation
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="space-y-10">

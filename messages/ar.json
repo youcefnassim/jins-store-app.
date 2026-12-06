@@ -595,7 +595,11 @@
     "promo_ff": "تصريح بوياه وجواهر",
     "promo_pubg": "شحن فوري لشدات ببجي",
     "promo_valorant": "نقاط فالورانت الرسمية",
-    "promo_efootball": "كوينز وباقات إي فوتبول"
+    "promo_efootball": "كوينز وباقات إي فوتبول",
+    "sort_label": "ترتيب:",
+    "sort_recommended": "الترتيب الموصى به",
+    "sort_price_asc": "السعر: الأقل أولاً",
+    "sort_price_desc": "السعر: الأعلى أولاً"
   },
   "QuickSettings": {
     "title": "التفضيلات والإعدادات",

@@ -7,6 +7,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { useCurrencyStore } from "@/store/useCurrencyStore";
 import {
   ArrowRight,
+  ArrowUpDown,
   Eye,
   Gamepad2,
   Star,
@@ -16,7 +17,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { GameImage } from "@/components/ui/GameImage";
 import { PackageCurrencyIcon } from "@/components/recharge/PackageCurrencyIcon";
-import { LOCAL_GAME_IMAGE_FALLBACKS, resolveGameImageUrl } from "@/lib/supabase/database";
+import {
+  LOCAL_GAME_IMAGE_FALLBACKS,
+  resolveGameImageUrl,
+  resolveOrderedCategories,
+  sortGamesWithCategories,
+} from "@/lib/supabase/database";
 
 interface ShowcasePackage {
   id?: string;
@@ -37,6 +43,7 @@ interface GameCardData {
   tag: string;
   hasPromo: boolean;
   link: string;
+  sortOrder?: number;
   packages: ShowcasePackage[];
 }
 
@@ -46,6 +53,7 @@ interface ApiShowcaseGame {
   name: string;
   emoji?: string | null;
   category?: string | null;
+  sort_order?: number | null;
   image_url?: string | null;
   packages?: ShowcasePackage[];
 }
@@ -181,16 +189,21 @@ export function GamesShowcase() {
   const { formatPrice } = useCurrencyStore();
 
   const [games, setGames] = useState<GameCardData[]>(INITIAL_GAMES);
+  const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<"recommended" | "price_asc" | "price_desc">("recommended");
   const [quickViewGame, setQuickViewGame] = useState<GameCardData | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     async function loadDbGames() {
       try {
-        const res = await fetch("/api/games");
+        const res = await fetch(`/api/games?t=${Date.now()}`, { cache: "no-store" });
         const data = await res.json();
         if (!cancelled && Array.isArray(data.games) && data.games.length > 0) {
+          const orderFromApi = Array.isArray(data.categoryOrder)
+            ? (data.categoryOrder as string[])
+            : [];
           const mapped: GameCardData[] = (data.games as ApiShowcaseGame[]).map((g) => {
             const normalizedKey = g.slug.includes("efootball") || g.slug.includes("e-football")
               ? "e-football-"
@@ -222,12 +235,23 @@ export function GamesShowcase() {
               tag: meta.tag || "tag_catalog",
               hasPromo: packages.some((p) => p.popular) || Boolean(meta.hasPromo),
               link: g.slug === "mobile-legends" ? "/recharge?game=mobile-legends" : `/games/${g.slug}`,
+              sortOrder: g.sort_order ?? 0,
               packages,
             };
           });
 
-          if (mapped.length > 0) {
-            setGames(mapped);
+          const normalizedForSort = mapped.map((item) => ({
+            ...item,
+            sort_order: item.sortOrder ?? 0,
+          }));
+          const { games: sortedMapped, categories: orderedCats } = sortGamesWithCategories(
+            normalizedForSort,
+            orderFromApi
+          );
+
+          if (sortedMapped.length > 0) {
+            setGames(sortedMapped);
+            setCategoryOrder(orderedCats);
           }
         }
       } catch {
@@ -249,54 +273,81 @@ export function GamesShowcase() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [quickViewGame]);
 
-  const categories = useMemo(() => {
-    const unique = Array.from(new Set(games.map((g) => g.category || "Jeux")));
-    return unique;
-  }, [games]);
+  const categories = useMemo(
+    () => resolveOrderedCategories(games, categoryOrder),
+    [games, categoryOrder]
+  );
 
   const sections = useMemo(() => {
     const visibleCategories = selectedCategory === "all"
       ? categories
       : categories.filter((c) => c === selectedCategory);
-    return visibleCategories.map((cat) => ({
-      category: cat,
-      items: games.filter((g) => (g.category || "Jeux") === cat),
-    }));
-  }, [categories, games, selectedCategory]);
+    return visibleCategories.map((cat) => {
+      const catItems = games.filter((g) => (g.category || "Jeux") === cat);
+      const sortedItems = sortBy === "recommended"
+        ? catItems
+        : [...catItems].sort((a, b) =>
+            sortBy === "price_asc" ? a.minPrice - b.minPrice : b.minPrice - a.minPrice
+          );
+      return {
+        category: cat,
+        items: sortedItems,
+      };
+    });
+  }, [categories, games, selectedCategory, sortBy]);
 
   return (
     <section id="offers" className="py-10 sm:py-14 md:py-16 relative overflow-hidden">
       <div className="container mx-auto px-3 sm:px-6 max-w-7xl relative z-10">
-        {/* Top Quick Category Bar (shown automatically when catalog spans multiple categories) */}
-        {categories.length > 1 && (
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-8 sm:mb-10">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory("all")}
-              className={`px-4 py-2 rounded-md text-xs sm:text-sm font-bold uppercase tracking-wide transition-all ${
-                selectedCategory === "all"
+        {/* Top Quick Category Bar & Visitor Sort Control */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-8 sm:mb-10">
+          {categories.length > 1 ? (
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory("all")}
+                className={`px-4 py-2 rounded-md text-xs sm:text-sm font-bold uppercase tracking-wide transition-all cursor-pointer ${selectedCategory === "all"
                   ? "bg-[#0097F4] text-white shadow-md shadow-sky-500/25"
                   : "bg-white/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-[#0097F4]/50"
-              }`}
-            >
-              {t("filter_all")}
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 rounded-md text-xs sm:text-sm font-bold uppercase tracking-wide transition-all ${
-                  selectedCategory === cat
+                  }`}
+              >
+                {t("filter_all")}
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-4 py-2 rounded-md text-xs sm:text-sm font-bold uppercase tracking-wide transition-all cursor-pointer ${selectedCategory === cat
                     ? "bg-[#0097F4] text-white shadow-md shadow-sky-500/25"
                     : "bg-white/80 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-[#0097F4]/50"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+                    }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#0097F4]" />
+              {t("sort_label")}
+            </span>
+            <select
+              aria-label={t("sort_label")}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "recommended" | "price_asc" | "price_desc")}
+              className="h-9 rounded-md bg-white/90 dark:bg-[#0d1222] border border-slate-200 dark:border-white/15 px-3 text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:border-[#0097F4] cursor-pointer"
+            >
+              <option value="recommended">{t("sort_recommended")}</option>
+              <option value="price_asc">{t("sort_price_asc")}</option>
+              <option value="price_desc">{t("sort_price_desc")}</option>
+            </select>
           </div>
-        )}
+        </div>
 
         {/* Categorized Sections with Centered Bold Heading + Solid Accent Rule (tkstoredz.com layout) */}
         <div className="space-y-12 sm:space-y-16">
@@ -439,9 +490,8 @@ export function GamesShowcase() {
                           >
                             <span className="truncate">{t("recharge_btn")}</span>
                             <ArrowRight
-                              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${
-                                isAr ? "rtl:rotate-180 rtl:group-hover:-translate-x-0.5" : ""
-                              }`}
+                              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${isAr ? "rtl:rotate-180 rtl:group-hover:-translate-x-0.5" : ""
+                                }`}
                             />
                           </Link>
                         </div>

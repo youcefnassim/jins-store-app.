@@ -1,15 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useState, useEffect, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/routing";
-import { Gamepad2, Search, Loader2 } from "lucide-react";
+import { Gamepad2, Search, Loader2, ArrowUpDown } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Tilt from "react-parallax-tilt";
 import { useTranslations } from "next-intl";
 import { GameImage } from "@/components/ui/GameImage";
+import { resolveOrderedCategories, sortGamesWithCategories } from "@/lib/supabase/database";
 
 interface Game {
   id: string; // We'll use slug for the link
@@ -19,37 +18,45 @@ interface Game {
   image_url: string | null;
   emoji: string | null;
   category: string;
+  sortOrder: number;
+  minPrice: number;
 }
 
 export default function GamesPage() {
   const t = useTranslations("Games");
+  const tShowcase = useTranslations("GamesShowcase");
   const [searchQuery, setSearchQuery] = useState("");
   const [allGames, setAllGames] = useState<Game[]>([]);
+  const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
+  const [sortBy, setSortBy] = useState<"recommended" | "price_asc" | "price_desc">("recommended");
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function fetchGames() {
       try {
-        const res = await fetch('/api/games');
+        const res = await fetch(`/api/games?t=${Date.now()}`, { cache: "no-store" });
         const data = await res.json();
         if (Array.isArray(data.games)) {
+          const orderFromApi = Array.isArray(data.categoryOrder) ? (data.categoryOrder as string[]) : [];
           type ApiGameItem = {
             slug: string;
             name: string;
             image_url: string | null;
             emoji: string | null;
             category?: string;
+            sort_order?: number;
             packages?: Array<{ label: string; price: number }>;
           };
-          const formattedGames = (data.games as ApiGameItem[]).map((g) => {
-            // Deduce currency name from the first package (e.g. "86 Diamants" -> "Diamants")
+          const formattedGames: Game[] = (data.games as ApiGameItem[]).map((g) => {
             let currencyName = "Credits";
             if (g.packages && g.packages.length > 0) {
               const labelParts = g.packages[0].label.split(' ');
               if (labelParts.length > 1) {
-                currencyName = labelParts.slice(1).join(' '); // take everything after the number
+                currencyName = labelParts.slice(1).join(' ');
               }
             }
+            const paidPrices = (g.packages || []).map((p) => p.price).filter((p) => p > 0);
+            const minPrice = paidPrices.length > 0 ? Math.min(...paidPrices) : 0;
 
             return {
               id: g.slug,
@@ -58,10 +65,18 @@ export default function GamesPage() {
               isAvailable: Boolean(g.packages && g.packages.length > 0),
               image_url: g.image_url,
               emoji: g.emoji,
-              category: g.category || 'Jeux'
+              category: g.category?.trim() || 'Jeux',
+              sortOrder: g.sort_order ?? 0,
+              minPrice,
             };
           });
-          setAllGames(formattedGames);
+
+          const { games: sorted, categories } = sortGamesWithCategories(
+            formattedGames.map((g) => ({ ...g, sort_order: g.sortOrder })),
+            orderFromApi
+          );
+          setAllGames(sorted);
+          setCategoryOrder(categories);
         }
       } catch (error) {
         console.error("Failed to fetch games", error);
@@ -75,14 +90,40 @@ export default function GamesPage() {
 
   const [activeCategory, setActiveCategory] = useState<string>("all");
 
-  const categories = ["all", ...Array.from(new Set(allGames.map(g => g.category || "Jeux")))];
+  const orderedCategoryList = useMemo(
+    () => resolveOrderedCategories(allGames, categoryOrder),
+    [allGames, categoryOrder]
+  );
 
-  const filteredGames = allGames.filter(game => {
-    const matchesSearch = game.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          game.currencyName.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = activeCategory === "all" || (game.category || "Jeux") === activeCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const categories = useMemo(
+    () => ["all", ...orderedCategoryList],
+    [orderedCategoryList]
+  );
+
+  const filteredGames = useMemo(() => {
+    const matching = allGames.filter(game => {
+      const matchesSearch = game.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            game.currencyName.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesCategory = activeCategory === "all" || (game.category || "Jeux") === activeCategory;
+      return matchesSearch && matchesCategory;
+    });
+    if (sortBy === "recommended") return matching;
+    return [...matching].sort((a, b) =>
+      sortBy === "price_asc" ? a.minPrice - b.minPrice : b.minPrice - a.minPrice
+    );
+  }, [allGames, activeCategory, searchQuery, sortBy]);
+
+  const sections = useMemo(() => {
+    const visibleCategories = activeCategory === "all"
+      ? orderedCategoryList
+      : orderedCategoryList.filter((cat) => cat === activeCategory);
+    return visibleCategories
+      .map((cat) => ({
+        category: cat,
+        items: filteredGames.filter((g) => (g.category || "Jeux") === cat),
+      }))
+      .filter((sec) => sec.items.length > 0);
+  }, [activeCategory, filteredGames, orderedCategoryList]);
 
   return (
     <div className="container mx-auto px-4 md:px-6 py-24 min-h-screen">
@@ -110,42 +151,71 @@ export default function GamesPage() {
           />
         </div>
 
-        {/* Category Filters */}
-        {categories.length > 1 && (
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-            {categories.map(cat => (
-              <button
-                key={cat}
-                onClick={() => setActiveCategory(cat)}
-                className={`px-4 py-2 rounded-full text-sm font-bold transition-all shadow-sm ${
-                  activeCategory === cat 
-                    ? "bg-primary text-white scale-105 shadow-primary/25" 
-                    : "bg-white/5 border border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 hover:scale-105"
-                }`}
-              >
-                {cat === "all" ? t("all") : cat}
-              </button>
-            ))}
+        {/* Category Filters & Visitor Sort */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          {categories.length > 1 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+              {categories.map(cat => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setActiveCategory(cat)}
+                  className={`px-4 py-2 rounded-full text-sm font-bold transition-all shadow-sm cursor-pointer ${
+                    activeCategory === cat 
+                      ? "bg-[#0097F4] text-white scale-105 shadow-sky-500/25" 
+                      : "bg-white/5 border border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10 hover:scale-105"
+                  }`}
+                >
+                  {cat === "all" ? t("all") : cat}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#0097F4]" />
+              {tShowcase("sort_label")}
+            </span>
+            <select
+              aria-label={tShowcase("sort_label")}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "recommended" | "price_asc" | "price_desc")}
+              className="h-9 rounded-full bg-white/80 dark:bg-black/40 border border-black/10 dark:border-white/15 px-3 text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:border-[#0097F4] cursor-pointer"
+            >
+              <option value="recommended">{tShowcase("sort_recommended")}</option>
+              <option value="price_asc">{tShowcase("sort_price_asc")}</option>
+              <option value="price_desc">{tShowcase("sort_price_desc")}</option>
+            </select>
           </div>
-        )}
+        </div>
       </div>
 
-      <div className="space-y-12">
+      <div className="space-y-14">
         {isLoading ? (
           <div className="py-20 flex justify-center">
             <Loader2 className="w-10 h-10 animate-spin text-primary" />
           </div>
         ) : (
           <AnimatePresence>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-              {filteredGames.map((game, index) => (
-                <motion.div
-                  key={game.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ delay: index * 0.05 }}
-                >
+            {sections.map((section) => (
+              <div key={section.category} className="space-y-6">
+                <div>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-wider text-[#0097F4] mb-2">
+                    {section.category}
+                  </h2>
+                  <div className="w-full h-[3px] bg-[#0097F4] rounded-full" />
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+                  {section.items.map((game, index) => (
+                    <motion.div
+                      key={game.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{ delay: index * 0.04 }}
+                    >
                       <Tilt
                         tiltMaxAngleX={10}
                         tiltMaxAngleY={10}
@@ -203,7 +273,9 @@ export default function GamesPage() {
                       </Tilt>
                     </motion.div>
                   ))}
-            </div>
+                </div>
+              </div>
+            ))}
             
             {filteredGames.length === 0 && (
               <motion.div 
