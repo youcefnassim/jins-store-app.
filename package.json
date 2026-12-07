@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "package:cpanel": "powershell -ExecutionPolicy Bypass -File ./scripts/package-cpanel.ps1"
+    "package:cpanel": "powershell -ExecutionPolicy Bypass -File ./scripts/package-cpanel.ps1",
+    "backup:supabase": "node ./scripts/export-supabase-backup.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

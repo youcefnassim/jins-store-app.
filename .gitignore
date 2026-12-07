@@ -26,6 +26,8 @@
 *.exe
 *.log
 *.zip
+/octenium-backup/
+/deploy-staging/
 
 # debug
 npm-debug.log*
